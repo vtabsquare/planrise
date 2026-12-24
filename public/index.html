@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PlanRise: floor plan to 3D</title>
+<meta name="description" content="Turn a floor plan into a 3D home you can walk through.">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23143f38'/><path fill='%23e3b965' d='M5 11 16 4.5v11L5 22z'/><path fill='%23fff' d='M16 4.5 27 11v11l-4-2.4v-6l-3.6-2.1v6L16 15.5z'/><path fill='none' stroke='%23e3b965' stroke-width='1.8' stroke-linejoin='round' d='M5 22l11 6.5L27 22'/></svg>">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
+</head>
+<body class="studio" data-step="edit" data-page="wait">
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-select" viewBox="0 0 20 20"><path d="M5 3l10 7-4.5 1L8 16z"/></symbol>
+  <symbol id="i-bin" viewBox="0 0 20 20"><path d="M3 5h14M8 5V3h4v2M5 5l1 12h8l1-12M8.500 8.500v5M11.500 8.500v5"/></symbol>
+  <symbol id="i-turn" viewBox="0 0 20 20"><path d="M16 10a6 6 0 1 1-2-4.500M16 2v4h-4"/></symbol>
+  <symbol id="i-wall" viewBox="0 0 20 20"><path d="M3 16V4h13" stroke-width="3.4"/></symbol>
+  <symbol id="i-door" viewBox="0 0 20 20"><path d="M4 16V4a12 12 0 0 1 12 12M2 16h16"/></symbol>
+  <symbol id="i-window" viewBox="0 0 20 20"><path d="M4 3h12v14H4zM10 3v14M4 10h12"/></symbol>
+  <symbol id="i-gap" viewBox="0 0 20 20"><path d="M2 10h4M14 10h4M6 6v8M14 6v8"/></symbol>
+  <symbol id="i-measure" viewBox="0 0 20 20"><path d="M2 7h16v6H2zM6 7v3M10 7v3M14 7v3"/></symbol>
+  <symbol id="i-crop" viewBox="0 0 20 20"><path d="M6 2v12h12M2 6h12v12"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 20 20"><path d="M7 4L3 8l4 4M3 8h9a4 4 0 0 1 0 8H8"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 20 20"><path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/></symbol>
+  <symbol id="i-walk" viewBox="0 0 20 20"><path d="M10 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 17c0-3 2.500-5 6-5s6 2 6 5"/></symbol>
+  <symbol id="i-orbit" viewBox="0 0 20 20"><path d="M10 3l7 4v6l-7 4-7-4V7zM3 7l7 4 7-4M10 11v6"/></symbol>
+  <symbol id="i-play" viewBox="0 0 20 20"><path d="M6 4l10 6-10 6z"/></symbol>
+  <symbol id="i-record" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="2.500" fill="currentColor"/></symbol>
+  <symbol id="i-sofa" viewBox="0 0 20 20"><path d="M4 9V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3M2 9h3v3h10V9h3v6H2zM4 15v2M16 15v2"/></symbol>
+  <symbol id="i-photo" viewBox="0 0 20 20"><path d="M2 6h4l1.500-2h5L14 6h4v10H2z"/><circle cx="10" cy="11" r="3"/></symbol>
+  <symbol id="i-save" viewBox="0 0 20 20"><path d="M10 3v9M6 8.500l4 4 4-4M3 16h14"/></symbol>
+  <symbol id="i-upload" viewBox="0 0 20 20"><path d="M10 13V4M6 7.500l4-4 4 4M3 12v5h14v-5"/></symbol>
+  <symbol id="i-yes" viewBox="0 0 20 20"><path d="M4 10.500l4 4 8-9" stroke-width="2.600"/></symbol>
+  <symbol id="i-fix" viewBox="0 0 20 20"><path d="M4 16l1-4 8-8 3 3-8 8zM11 6l3 3"/></symbol>
+  <symbol id="i-no" viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15" stroke-width="2.600"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 20 20"><path d="M13 4l4 4-4 4M17 8H8a4 4 0 0 0 0 8h4"/></symbol>
+  <symbol id="i-tree" viewBox="0 0 20 20"><path d="M10 18v-6M10 13a5 5 0 1 0-4.500-7.200A3.800 3.800 0 0 0 7 13zM10 9l2.500-2"/></symbol>
+  <symbol id="i-stairs" viewBox="0 0 20 20"><path d="M2 17h4v-4h4V9h4V5h4"/></symbol>
+  <symbol id="i-split" viewBox="0 0 20 20"><path d="M3 3h14v14H3zM10 3v2M10 7.5v2M10 12v2M10 16v1"/></symbol>
+  <symbol id="i-sofa" viewBox="0 0 20 20"><path d="M4 9V6a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v3M2 10a1.500 1.500 0 0 1 3 0v2h10v-2a1.500 1.500 0 0 1 3 0v5H2zM4 15v2M16 15v2"/></symbol>
+  <symbol id="i-floors" viewBox="0 0 20 20"><path d="M10 3l8 4-8 4-8-4zM2 11l8 4 8-4M2 14.500l8 4 8-4"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 20 20"><path d="M7 7h10v10H7zM13 7V3H3v10h4"/></symbol>
+  <symbol id="i-back" viewBox="0 0 20 20"><path d="M4 10a6 6 0 1 0 2-4.500M4 2v4h4M10 7v3.500l2.500 1.500"/></symbol>
+  <symbol id="i-left" viewBox="0 0 20 20"><path d="M16 10H4M9 5l-5 5 5 5"/></symbol><symbol id="i-right" viewBox="0 0 20 20"><path d="M4 10h12M11 5l5 5-5 5"/></symbol><symbol id="i-up" viewBox="0 0 20 20"><path d="M10 16V4M5 9l5-5 5 5"/></symbol><symbol id="i-down" viewBox="0 0 20 20"><path d="M10 4v12M5 11l5 5 5-5"/></symbol>
+  <symbol id="i-turnleft" viewBox="0 0 20 20"><path d="M16 16v-4a5 5 0 0 0-5-5H4M8 3L4 7l4 4"/></symbol><symbol id="i-turnright" viewBox="0 0 20 20"><path d="M4 16v-4a5 5 0 0 1 5-5h7M12 3l4 4-4 4"/></symbol>
+  <symbol id="i-close" viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 20 20"><path d="M9 3l1.600 4.400L15 9l-4.400 1.600L9 15l-1.600-4.400L3 9l4.400-1.600zM15.500 13l.8 1.700 1.700.8-1.700.8-.8 1.700-.8-1.700-1.700-.8 1.700-.8z"/></symbol><symbol id="i-send" viewBox="0 0 20 20"><path d="M3 10L17 3l-4 14-3.500-5.500zM17 3l-7.500 8.500"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 20 20"><path d="M4 10h12"/></symbol>
+  <symbol id="i-plan" viewBox="0 0 20 20"><path d="M3 3h14v14h-5M3 3v14h4M3 10h6M11 3v5"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 20 20"><path d="M3 6h7M14 6h3M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/></symbol>
+  <symbol id="i-video" viewBox="0 0 20 20"><path d="M2 5h11v10H2zM13 9l5-3v8l-5-3"/></symbol>
+  <symbol id="i-file" viewBox="0 0 20 20"><path d="M5 2h7l4 4v12H5zM12 2v4h4"/></symbol>
+  <symbol id="i-open" viewBox="0 0 20 20"><path d="M2 16V4h5l2 2h7v3M2 16l3-7h14l-3 7z"/></symbol>
+  <symbol id="i-people" viewBox="0 0 20 20"><path d="M7 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM1.500 17c0-3 2.200-5 5.500-5s5.500 2 5.500 5M13 3.500a3 3 0 0 1 0 5.200M15 12.300c2.200.6 3.500 2.300 3.500 4.700"/></symbol>
+  <symbol id="i-key" viewBox="0 0 20 20"><circle cx="6.500" cy="13.500" r="3.500"/><path d="M9 11l8-8M13 7l3 3"/></symbol>
+  <symbol id="i-out" viewBox="0 0 20 20"><path d="M8 3H3v14h5M12 6l4 4-4 4M16 10H7"/></symbol>
+  <symbol id="i-help" viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.500"/><path d="M7.800 7.800a2.200 2.200 0 1 1 3.300 2c-.8.4-1.100.9-1.100 1.700M10 14v.1"/></symbol>
+  <symbol id="i-low" viewBox="0 0 20 20"><path d="M16 12A7 7 0 0 1 8 4a7 7 0 1 0 8 8z"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 20 20"><path d="M7 7h10v10H7zM13 7V3H3v10h4"/></symbol>
+  <symbol id="i-flip" viewBox="0 0 20 20"><path d="M10 2.500v15M7 5.500 2.500 14.500H7zM13 5.500l4.500 9H13z"/></symbol>
+  <symbol id="i-cost" viewBox="0 0 20 20"><path d="M5.500 3.500h9M5.500 7h9M5.500 3.500H8a3.500 3.500 0 0 1 0 7H5.500l6 6.500"/></symbol>
+  <symbol id="i-home" viewBox="0 0 20 20"><path d="M3 9.500 10 3.500l7 6M5 8v8.500h10V8M8.500 16.500v-5h3v5"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.500"/><path d="M10 2v1.500M10 16.500V18M2 10h1.500M16.500 10H18M4.300 4.300l1.100 1.100M14.600 14.600l1.100 1.100M4.300 15.700l1.100-1.100M14.600 5.400l1.100-1.100"/></symbol>
+</defs></svg>
+
+<header class="top">
+  <button class="brand" id="goHome" title="Go to the start page"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#143f38"/><path fill="#e3b965" d="M5 11 16 4.5v11L5 22z"/><path fill="#fff" d="M16 4.5 27 11v11l-4-2.4v-6l-3.6-2.1v6L16 15.5z"/><path fill="none" stroke="#e3b965" stroke-width="1.8" stroke-linejoin="round" d="M5 22l11 6.5L27 22"/></svg><b>PlanRise</b></button>
+  <button id="homeButton" title="Back to the start page"><svg aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></button>
+  <nav id="homeNav" aria-label="On this page"><a href="#about">About</a><a href="#plansWork">Which plans work</a><a href="#aiHelps">How AI helps</a></nav>
+  <input id="projectName" type="text" maxlength="60" aria-label="Project name" spellcheck="false">
+  <small id="saved" role="status"></small>
+  <span class="history"><button class="plain" id="undo" aria-label="Undo" title="Undo (Ctrl+Z)" disabled><svg aria-hidden="true"><use href="#i-undo"/></svg></button><button class="plain" id="redo" aria-label="Redo" title="Redo (Ctrl+Y)" disabled><svg aria-hidden="true"><use href="#i-redo"/></svg></button></span>
+  <button id="openChat" aria-expanded="false" aria-controls="chat"><svg aria-hidden="true"><use href="#i-spark"/></svg><span>Assistant</span></button>
+  <button id="openImport" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#i-upload"/></svg><span>Import plan</span></button>
+  <button class="primary" id="openExport" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#i-save"/></svg><span>Export</span></button>
+  <button class="avatar" id="openAccount" aria-haspopup="true" aria-expanded="false" hidden></button>
+</header>
+
+<main class="stage" id="stage">
+  <canvas id="plan" tabindex="0" aria-label="Floor plan editor"></canvas>
+  <canvas id="view" tabindex="0" aria-label="3D view"></canvas>
+  <div id="topRow"><nav class="views dock" aria-label="View">
+    <button data-view="plan"><svg aria-hidden="true"><use href="#i-plan"/></svg><span>2D Plan</span></button><button data-view="orbit" class="needsRooms"><svg aria-hidden="true"><use href="#i-orbit"/></svg><span>3D View</span></button><button data-view="walk" class="needsRooms"><svg aria-hidden="true"><use href="#i-walk"/></svg><span>Walkthrough</span></button>
+  </nav>
+  <div class="dock" id="showBar" role="group" aria-label="Show or hide"><label class="chip in2d"><input type="checkbox" role="switch" id="showImage" checked>Original plan</label><label class="chip inOrbit"><input type="checkbox" role="switch" id="roof">Roof</label><label class="chip"><input type="checkbox" role="switch" id="furniture" checked>Furniture</label><label class="chip inOrbit"><input type="checkbox" role="switch" id="showLabels" checked>Room names</label><label class="chip in2d" id="belowChip" hidden><input type="checkbox" role="switch" id="showBelow" checked>Floor below</label></div></div>
+  <button class="dock" id="openPanel" aria-expanded="false" aria-controls="panel"><svg aria-hidden="true"><use href="#i-panel"/></svg><span>Details</span></button>
+  <div class="tools dock" role="toolbar" aria-label="Drawing tools">
+    <button data-tool="select"><svg aria-hidden="true"><use href="#i-select"/></svg><span>Select</span></button><button data-tool="erase"><svg aria-hidden="true"><use href="#i-bin"/></svg><span>Remove</span></button><span class="sep"></span><button data-tool="wall"><svg aria-hidden="true"><use href="#i-wall"/></svg><span>Wall</span></button><button data-tool="split"><svg aria-hidden="true"><use href="#i-split"/></svg><span>Split room</span></button><button data-tool="door"><svg aria-hidden="true"><use href="#i-door"/></svg><span>Door</span></button><button data-tool="window"><svg aria-hidden="true"><use href="#i-window"/></svg><span>Window</span></button><button data-tool="opening"><svg aria-hidden="true"><use href="#i-gap"/></svg><span>Open gap</span></button><span class="sep"></span><button data-tool="stairs"><svg aria-hidden="true"><use href="#i-stairs"/></svg><span>Stairs and steps</span></button><button data-tool="area"><svg aria-hidden="true"><use href="#i-tree"/></svg><span>Garden and outdoors</span></button><button data-tool="piece"><svg aria-hidden="true"><use href="#i-sofa"/></svg><span>Add an object</span></button><span class="sep"></span><button data-tool="measure"><svg aria-hidden="true"><use href="#i-measure"/></svg><span>Set size</span></button><button data-tool="crop" id="cropTool"><svg aria-hidden="true"><use href="#i-crop"/></svg><span>Crop</span></button>
+  </div>
+  <div class="dock" id="palette" role="group" aria-label="What to add" hidden></div>
+  <div class="dock" id="floorDock" role="group" aria-label="Floors"></div>
+  <section class="dock" id="chat" aria-label="Assistant" hidden><header><h2>Assistant</h2><button class="plain" id="closeChat" aria-label="Close the assistant"><svg aria-hidden="true"><use href="#i-close"/></svg></button></header>
+    <div id="chatLog" role="log" aria-live="polite"></div>
+    <div id="chatIdeas"></div>
+    <form id="chatForm"><input id="chatText" type="text" maxlength="600" autocomplete="off" aria-label="Your request" placeholder="Describe a change or a new home"><button class="primary" id="chatSend" aria-label="Send"><svg aria-hidden="true"><use href="#i-send"/></svg></button></form><small id="chatNote"></small></section>
+  <div class="dock" id="mapBox"><canvas id="map" title="Click a room to go there"></canvas><small id="mapName"></small><button id="goUp" hidden><svg aria-hidden="true"><use href="#i-up"/></svg>Go upstairs</button><button id="goDown" hidden><svg aria-hidden="true"><use href="#i-down"/></svg>Go downstairs</button></div>
+  <div class="dock" id="popup" role="group" aria-label="Selected item" hidden><strong id="popupName"></strong><button id="popupTurn"><svg aria-hidden="true"><use href="#i-turn"/></svg>Turn</button><button id="popupCopy"><svg aria-hidden="true"><use href="#i-copy"/></svg>Copy</button><button id="popupRemove" class="danger"><svg aria-hidden="true"><use href="#i-bin"/></svg>Remove</button></div>
+  <section class="dock" id="notice" role="status" hidden><header><strong id="noticeTitle"></strong><button class="plain" id="noticeClose" aria-label="Close this message"><svg aria-hidden="true"><use href="#i-close"/></svg></button></header><ul id="noticeList"></ul><p id="noticeAi"></p><button id="noticeShow">Check in 2D</button></section>
+  <div class="foot">
+    <div class="dock" id="zoomDock" role="group" aria-label="View controls"><button class="plain" id="zoomOut" aria-label="Zoom out" title="Zoom out"><svg aria-hidden="true"><use href="#i-minus"/></svg></button><button class="plain" id="zoomIn" aria-label="Zoom in" title="Zoom in"><svg aria-hidden="true"><use href="#i-plus"/></svg></button><span class="sep"></span><button class="plain" id="turnView" aria-label="Turn the view" title="Turn the view"><svg aria-hidden="true"><use href="#i-turn"/></svg></button><button class="plain" id="fit" aria-label="Fit to view" title="Fit to view"><svg aria-hidden="true"><use href="#i-fit"/></svg></button></div>
+    <div class="dock" id="tourBar" role="status" hidden><span id="tourText"></span><button id="stopTour">Stop</button></div>
+    <p id="hint"></p>
+  </div>
+  <div id="pad" role="group" aria-label="Move"><button data-k="q" aria-label="Turn left" title="Turn left"><svg aria-hidden="true"><use href="#i-turnleft"/></svg></button><button data-k="w" aria-label="Walk forward" title="Walk forward"><svg aria-hidden="true"><use href="#i-up"/></svg></button><button data-k="e" aria-label="Turn right" title="Turn right"><svg aria-hidden="true"><use href="#i-turnright"/></svg></button><button data-k="a" aria-label="Step left" title="Step left"><svg aria-hidden="true"><use href="#i-left"/></svg></button><button data-k="s" aria-label="Walk back" title="Walk back"><svg aria-hidden="true"><use href="#i-down"/></svg></button><button data-k="d" aria-label="Step right" title="Step right"><svg aria-hidden="true"><use href="#i-right"/></svg></button></div>
+</main>
+
+<main id="landing" class="page">
+  <section class="hero" id="about">
+    <h1>Walk through a home before it is built</h1>
+    <p class="lead">PlanRise turns a picture of a floor plan into a 3D home. Change its rooms and furniture, estimate the cost, and walk inside. No plan yet? Describe the home you want.</p>
+    <div class="ways">
+      <div class="way">
+        <label class="drop" id="homeDrop"><input type="file" id="homeFile" accept="image/png,image/jpeg,image/webp,image/avif,image/svg+xml"><svg aria-hidden="true"><use href="#i-upload"/></svg><strong>Upload a floor plan</strong><span>Choose a picture or drop it here</span><span>PNG, JPG, WebP, AVIF or SVG</span></label>
+        <label class="check" id="homeAiRow" hidden><input type="checkbox" id="homeAi"> <span>Let AI fix what is missed. If a plan scores under 85%, its picture is sent to Google, which may use it to improve its products. Turn this off for confidential plans.</span></label>
+        <p class="note" id="homePrivacy">Your plan is read on this device and is not uploaded.</p>
+      </div>
+      <form class="way" id="createForm">
+        <label for="createText"><svg aria-hidden="true"><use href="#i-spark"/></svg><strong>Create with AI</strong></label>
+        <textarea id="createText" rows="4" maxlength="600" placeholder="Describe the home you want: rooms, floors, plot size, parking, garden"></textarea>
+        <div class="ideas" id="createIdeas"></div>
+        <button class="primary" id="createGo"><span>Create home</span></button>
+        <p class="note" id="createNote"></p>
+      </form>
+    </div>
+    <p class="error" id="homeError" role="alert"></p>
+    <div class="other"><button id="carryOn" hidden><svg aria-hidden="true"><use href="#i-back"/></svg><span></span></button><button id="homeSample" data-from="sampleHome"><svg aria-hidden="true"><use href="#i-plan"/></svg>Try a sample home</button><button id="homeSketch" data-from="sampleSketch"><svg aria-hidden="true"><use href="#i-fix"/></svg>Try a sample sketch</button><button id="homeBlank"><svg aria-hidden="true"><use href="#i-wall"/></svg>Draw from scratch</button><button id="homeProject"><svg aria-hidden="true"><use href="#i-open"/></svg>Open a saved project</button></div>
+  </section>
+  <section class="part">
+    <h2>From a flat plan to a home you can walk through</h2>
+    <div class="steps">
+      <figure><img src="img/step-plan.jpg" alt="A floor plan with its walls, doors and rooms marked" width="800" height="520" loading="lazy"><figcaption><strong>2D plan</strong>Walls, doors, windows, stairs and rooms are found for you. Click anything to move, change or remove it.</figcaption></figure>
+      <figure><img src="img/step-3d.jpg" alt="The same home in 3D, seen from above with furniture" width="800" height="520" loading="lazy"><figcaption><strong>3D view</strong>See every floor with furniture, change floors and wall colours, and estimate the building cost.</figcaption></figure>
+      <figure><img src="img/step-walk.jpg" alt="Standing inside a room of the same home" width="800" height="520" loading="lazy"><figcaption><strong>Walkthrough</strong>Walk from room to room and up the stairs, or play a guided tour and save it as a video.</figcaption></figure>
+    </div>
+  </section>
+  <section class="part tint" id="plansWork">
+    <h2>Which plans work, and which do not</h2>
+    <p class="lead">The app looks for walls drawn thicker than everything else. The closer your picture is to the first column, the less you will need to fix.</p>
+    <div class="columns" id="homeGuide"></div>
+    <p class="lead">Your plan is in the last column? You can still use it: open it, then trace over it with the Wall tool.</p>
+  </section>
+  <section class="part" id="aiHelps">
+    <h2>How AI helps</h2>
+    <p class="lead" id="aiState"></p>
+    <div class="helps">
+      <div><svg aria-hidden="true"><use href="#i-fix"/></svg><h3>Fixes what was missed</h3><p>Every plan gets a score. Under 85%, AI compares it with your picture and adds missing doors, windows, stairs and furniture. You keep the changes or undo them.</p></div>
+      <div><svg aria-hidden="true"><use href="#i-spark"/></svg><h3>Creates a home from your words</h3><p>Describe the rooms, floors and plot. You get a furnished home that you can edit like any other.</p></div>
+      <div><svg aria-hidden="true"><use href="#i-send"/></svg><h3>Changes the home when you ask</h3><p>Write to the assistant: “make the kitchen bigger” or “add a bathroom beside bedroom 2”.</p></div>
+      <div><svg aria-hidden="true"><use href="#i-yes"/></svg><h3>Remembers symbols</h3><p>Correct a drawn symbol once, and the app knows it in your next plans. This works without AI too.</p></div>
+    </div>
+    <p class="note">AI can make mistakes. Compare the result with your plan before you rely on it.</p>
+  </section>
+</main>
+
+<aside id="panel" aria-label="Details">
+  <button class="plain" id="closePanel" aria-label="Close details"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+  <section id="sampleNote" class="in3d" hidden><h2>This is a sample home</h2><p class="note">Import your own floor plan to see it in 3D.</p><button class="primary" id="sampleImport"><svg aria-hidden="true"><use href="#i-upload"/></svg>Import plan</button></section>
+  <section id="verdict" class="in2d" role="status"><div class="scoreRow"><strong id="verdictTitle"></strong><b id="score"></b></div><div id="scoreBar" aria-hidden="true"><i></i></div><p id="message"></p><div id="missing"><h3>Still missing</h3><ul id="reasons"></ul></div><div id="fixes" hidden><h3 id="fixesTitle"></h3><ul id="fixList"></ul><div class="row"><button class="primary" id="fixKeep">Keep</button><button id="fixUndo"><svg aria-hidden="true"><use href="#i-undo"/></svg>Undo all</button></div></div><p class="note" id="fixNote"></p><button id="fixNow"><svg aria-hidden="true"><use href="#i-spark"/></svg>Fix with AI</button><button class="link" id="verdictGuide">See which plans work</button></section>
+  <section id="selected" hidden></section>
+  <section><h2>This home</h2><dl id="facts"></dl><button id="openCost" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#i-cost"/></svg><span>Estimate the cost</span></button><button class="primary in3d" id="openTour" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#i-play"/></svg>Guided walkthrough</button><div class="row in3d"><button id="photo"><svg aria-hidden="true"><use href="#i-photo"/></svg>Picture</button><button id="record"><svg aria-hidden="true"><use href="#i-video"/></svg>Video</button></div></section>
+  <details class="in2d"><summary>This floor</summary><div class="fold">
+    <div class="row"><label>Name<input id="floorName" type="text" maxlength="30"></label><label>Wall height (m)<input id="wallHeight" type="number" min="2.3" max="6" step="0.05"></label></div>
+    <div class="row" id="alignRow"><button id="floorAlign">Line up</button><button id="floorAuto">Line up for me</button></div>
+    <p class="note" id="stairsNote"></p>
+    <div class="row three"><button id="floorUp">Move up</button><button id="floorDown">Move down</button><button id="floorDelete" class="danger">Remove</button></div>
+    <button id="addFloor"><svg aria-hidden="true"><use href="#i-floors"/></svg>Add a floor</button>
+  </div></details>
+  <details id="scalePanel" class="in2d"><summary>Real size</summary><div class="fold">
+    <p id="sizeNote"></p>
+    <div class="row"><label>Width (m)<input id="planW" type="number" min="1" max="200" step="0.01"></label><label>Depth (m)<input id="planH" type="number" min="1" max="200" step="0.01"></label></div>
+    <p class="note">Outer wall to outer wall. Changing one updates the other.</p>
+  </div></details>
+  <details class="in3d" open><summary>Materials</summary><div class="fold">
+    <label>Change<select id="matRoom"></select></label><p class="note" id="matNote"></p>
+    <h3 id="floorTitle">Flooring</h3><div class="floors" role="group" aria-labelledby="floorTitle"></div>
+    <h3 id="wallTitle">Wall colour</h3><div class="dots" role="group" aria-labelledby="wallTitle"><button class="dot" data-wall="#f1ece2" style="--s:#f1ece2" aria-label="Ivory" title="Ivory"></button><button class="dot" data-wall="#dcc9a8" style="--s:#dcc9a8" aria-label="Sand" title="Sand"></button><button class="dot" data-wall="#b7c4ae" style="--s:#b7c4ae" aria-label="Sage" title="Sage"></button><button class="dot" data-wall="#b3c4cd" style="--s:#b3c4cd" aria-label="Mist" title="Mist"></button><button class="dot" data-wall="#c58d70" style="--s:#c58d70" aria-label="Terracotta" title="Terracotta"></button><label class="dot custom" title="Choose any colour"><input type="color" id="wallColour" aria-label="Choose any wall colour"></label></div>
+    <button id="everywhere" hidden>Use in every room</button>
+  </div></details>
+  <details class="in3d" open><summary>Daylight</summary><div class="fold"><div class="slider"><svg aria-hidden="true"><use href="#i-low"/></svg><input type="range" id="light" aria-label="Daylight" min="10" max="100" step="1"><svg aria-hidden="true"><use href="#i-sun"/></svg></div></div></details>
+  <details open><summary>Rooms</summary><div class="fold"><p class="note" id="roomsNote"></p><div id="rooms"></div></div></details>
+  <details open><summary>Objects</summary><div class="fold"><p class="note">Click an object to change, turn, copy or remove it.</p><button id="addObject"><svg aria-hidden="true"><use href="#i-plus"/></svg>Add an object</button><div id="objects"></div><button id="resetPieces" hidden>Arrange the furniture for me again</button></div></details>
+  <div class="actions"><button class="primary in2d" id="build"><svg aria-hidden="true"><use href="#i-orbit"/></svg>See it in 3D</button><button class="link openGuide"><svg aria-hidden="true"><use href="#i-help"/></svg>Which plans work?</button></div>
+</aside>
+
+<dialog id="costDialog" aria-labelledby="costTitle"><header><h2 id="costTitle">Cost estimate</h2><button class="plain" data-close aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button></header>
+  <p class="total"><strong id="costTotal"></strong><span id="costWords"></span></p>
+  <div class="row"><label>Rate<input id="costRate" type="number" min="0" max="10000000" step="any" inputmode="decimal"></label><label>Per<select id="costUnit"><option value="ft">square foot</option><option value="m">square metre</option></select></label></div>
+  <div class="row"><label>Outdoor areas count (%)<input id="costShare" type="number" min="0" max="100" step="5"></label><label>Currency<select id="costCurrency"></select></label></div>
+  <table id="costTable"></table>
+  <p class="note" id="costNote"></p>
+  <button class="primary" id="costSave">Save this rate</button><p class="note" id="costSaved" role="status"></p>
+</dialog>
+<dialog id="importDialog"><header><h2>Import a floor plan</h2><button class="plain" data-close aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button></header>
+  <label class="drop" id="drop"><input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/avif,image/svg+xml"><svg aria-hidden="true"><use href="#i-upload"/></svg><strong>Choose a floor plan or drop it here</strong><span>PNG, JPG, WebP, AVIF or SVG</span></label>
+  <p id="startError" class="error" role="alert"></p>
+  <label class="check" id="aiRow" hidden><input type="checkbox" id="useAi"> <span>Let AI fix what is missed. If a plan scores under 85%, its picture is sent to Google, which may use it to improve its products. Turn this off for confidential plans.</span></label>
+  <p class="note" id="privacy">Your plan is read on this device and is not uploaded.</p>
+  <div class="items">
+    <button class="item" id="sampleHome" data-sample="samples/home.svg"><svg aria-hidden="true"><use href="#i-plan"/></svg><span><strong>Try a two-bedroom home</strong><small>A sample with room names</small></span></button>
+    <button class="item" id="sampleSketch" data-sample="samples/sketch.svg"><svg aria-hidden="true"><use href="#i-fix"/></svg><span><strong>Try a simple line sketch</strong><small>A sample drawn with thin lines</small></span></button>
+    <button class="item" id="blank"><svg aria-hidden="true"><use href="#i-wall"/></svg><span><strong>Draw from scratch</strong><small>Start with an empty sheet</small></span></button>
+    <button class="item" id="openProject"><svg aria-hidden="true"><use href="#i-open"/></svg><span><strong>Open a saved project</strong><small>A PlanRise project file</small></span></button>
+    <button class="item" id="previous" hidden><svg aria-hidden="true"><use href="#i-back"/></svg><span><strong>Go back to the previous project</strong><small>The one you had open before this</small></span></button>
+  </div>
+  <input type="file" id="projectFile" accept=".json" hidden>
+  <p class="note">Your work is saved in this browser. Export a project file to keep a copy or move it to another device. <button class="link openGuide">Which plans work?</button></p>
+</dialog>
+<dialog id="floorDialog"><header><h2>Add a floor</h2><button class="plain" data-close aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button></header>
+  <p class="error" id="floorError" role="alert"></p><input type="file" id="floorFile" accept="image/png,image/jpeg,image/webp,image/avif,image/svg+xml" hidden>
+  <div class="items">
+    <button class="item" id="floorPicture"><svg aria-hidden="true"><use href="#i-upload"/></svg><span><strong>Choose a picture of this floor</strong><small>PNG, JPG, WebP, AVIF or SVG</small></span></button>
+    <button class="item" id="floorMark"><svg aria-hidden="true"><use href="#i-crop"/></svg><span><strong>Mark it on the current picture</strong><small>When one picture shows several floors</small></span></button>
+    <button class="item" id="floorCopy"><svg aria-hidden="true"><use href="#i-copy"/></svg><span><strong>Copy the floor below</strong><small id="floorCopyName"></small></span></button>
+    <button class="item" id="floorBlank"><svg aria-hidden="true"><use href="#i-wall"/></svg><span><strong>Draw it from scratch</strong><small>The floor below shows as a guide</small></span></button>
+  </div>
+  <p class="note">The new floor goes on top. You can move it down afterwards.</p>
+</dialog>
+<dialog id="sheetsDialog" class="sheets"><header><h2 id="sheetsTitle"></h2><button class="plain" data-close aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button></header>
+  <p class="note" id="sheetsHint">Click the plans from the bottom floor up: first the ground floor, then the first floor, and so on. Scroll to zoom in, and drag to move.</p>
+  <div id="sheetList"></div><div class="row"><button id="sheetsClear"><svg aria-hidden="true"><use href="#i-back"/></svg>Clear choices</button><button class="primary" id="sheetsAll" disabled><svg aria-hidden="true"><use href="#i-floors"/></svg><span></span></button></div>
+</dialog>
+<dialog id="exportDialog"><header><h2>Export</h2><button class="plain" data-close aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button></header>
+  <div class="items">
+    <button class="item" id="save"><svg aria-hidden="true"><use href="#i-file"/></svg><span><strong>Project file</strong><small>Keep an editable copy, with the original plan</small></span></button>
+    <button class="item" id="exportPhoto"><svg aria-hidden="true"><use href="#i-photo"/></svg><span><strong>Picture</strong><small>PNG image of the 3D view</small></span></button>
+    <button class="item" id="export"><svg aria-hidden="true"><use href="#i-orbit"/></svg><span><strong>3D model</strong><small>GLB file for Blender, SketchUp and other 3D apps</small></span></button>
+    <button class="item" id="exportVideo"><svg aria-hidden="true"><use href="#i-video"/></svg><span><strong>Tour video</strong><small>Records a walk through every room</small></span></button>
+  </div>
+</dialog>
+<dialog id="tourDialog"><header><h2>Guided walkthrough</h2><button class="plain" data-close aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button></header>
+  <p class="note" id="tourLead"></p>
+  <label>Speed<select id="tourSpeed"><option value="0.7">Leisurely</option><option value="1" selected>Normal</option><option value="1.6">Fast</option></select></label>
+  <div class="row"><button class="primary" id="tour"><svg aria-hidden="true"><use href="#i-play"/></svg>Play tour</button><button id="tourVideo"><svg aria-hidden="true"><use href="#i-record"/></svg>Record video</button></div>
+  <h3>Go to a room</h3><div class="items" id="goto"></div>
+</dialog>
+<dialog id="guideDialog" class="wide"><header><h2>Which plans work?</h2><button class="plain" data-close aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button></header>
+  <p class="note">The app looks for walls drawn thicker than everything else. The closer your image is to the first column, the less you will need to fix.</p>
+  <div class="columns" id="guideColumns"></div>
+  <p class="note">Your plan is in the last column? You can still use it: open it, then trace over it with the Wall tool.</p>
+</dialog>
+<div id="accountMenu" class="menu" hidden><p><strong id="meName"></strong><small id="meRole"></small></p><button class="item" id="openUsers"><svg aria-hidden="true"><use href="#i-people"/></svg>Manage users</button><button class="item" id="openMemory"><svg aria-hidden="true"><use href="#i-spark"/></svg>AI and memory</button><button class="item" id="openPassword"><svg aria-hidden="true"><use href="#i-key"/></svg>Change password</button><button class="item" id="signOut"><svg aria-hidden="true"><use href="#i-out"/></svg>Sign out</button></div>
+<dialog id="memoryDialog" class="page"><div class="bar"><span class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#143f38"/><path fill="#e3b965" d="M5 11 16 4.5v11L5 22z"/><path fill="#fff" d="M16 4.5 27 11v11l-4-2.4v-6l-3.6-2.1v6L16 15.5z"/><path fill="none" stroke="#e3b965" stroke-width="1.8" stroke-linejoin="round" d="M5 22l11 6.5L27 22"/></svg><b>PlanRise</b></span><button data-close>Back to studio</button></div>
+  <h1>AI and memory</h1><p class="note" id="memoryLead"></p>
+  <div class="card"><label class="switch"><span>Send plans to the AI<small>Pictures of plans that need fixing go to Google Gemini. On the free plan, Google may use them to improve its products.</small></span><input type="checkbox" role="switch" id="setAutoFix"></label><label class="switch"><span>Learn from fixes<small>Small pictures of drawn symbols are kept here with their meaning and shared with everyone who can sign in.</small></span><input type="checkbox" role="switch" id="setLearn"></label></div>
+  <p class="error" id="memoryError" role="alert"></p>
+  <h2 id="memoryCount"></h2><div id="memoryList"></div>
+</dialog>
+<dialog id="usersDialog" class="page"><div class="bar"><span class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#143f38"/><path fill="#e3b965" d="M5 11 16 4.5v11L5 22z"/><path fill="#fff" d="M16 4.5 27 11v11l-4-2.4v-6l-3.6-2.1v6L16 15.5z"/><path fill="none" stroke="#e3b965" stroke-width="1.8" stroke-linejoin="round" d="M5 22l11 6.5L27 22"/></svg><b>PlanRise</b></span><button data-close>Back to studio</button></div>
+  <h1>User management</h1><p class="note" id="usersLead"></p>
+  <form id="newUser" class="inline"><label>Email or user ID<input id="newName" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" required></label><label>Role<select id="newRole"><option value="member">Member</option><option value="admin">Administrator</option></select></label><button class="primary"><svg aria-hidden="true"><use href="#i-plus"/></svg>Create user</button></form>
+  <p class="error" id="usersError" role="alert"></p>
+  <div id="oneTime" class="oneTime" role="status" hidden><p id="oneTimeText"></p><code id="oneTimeCode"></code><button id="copyCode">Copy</button></div>
+  <div id="users"></div>
+</dialog>
+<dialog id="passwordDialog"><header><h2>Change password</h2><button class="plain" data-close aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button></header>
+  <form id="passwordForm"><input type="text" id="passwordFor" autocomplete="username" hidden><label>Current password<input id="currentPassword" type="password" autocomplete="current-password" required></label><label>New password<input id="newPassword" type="password" autocomplete="new-password" minlength="10" required></label><p class="note">At least 10 characters. Other devices will be signed out.</p><p class="error" id="passwordError" role="alert"></p><button class="primary">Save password</button></form>
+</dialog>
+<dialog id="sizeDialog"><form method="dialog"><label>How long is this line in real life? (metres)<input id="realLength" type="number" min="0.1" max="200" step="0.01" required></label><div class="row"><button value="cancel" formnovalidate>Cancel</button><button value="ok" class="primary">Set size</button></div></form></dialog>
+<div id="busy" role="status" hidden><div class="busyCard"><svg viewBox="0 0 120 84" aria-hidden="true"><path pathLength="1" d="M8 8h104v68H70M50 76H8V8M58 8v26M58 50v26M58 42H8M58 34h26M100 34h12"/></svg><span id="busyText"></span></div></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

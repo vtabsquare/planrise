@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in to PlanRise</title>
+<meta name="theme-color" content="#143f38">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23143f38'/><path fill='%23e3b965' d='M5 11 16 4.5v11L5 22z'/><path fill='%23fff' d='M16 4.5 27 11v11l-4-2.4v-6l-3.6-2.1v6L16 15.5z'/><path fill='none' stroke='%23e3b965' stroke-width='1.8' stroke-linejoin='round' d='M5 22l11 6.5L27 22'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="signin">
+<section class="cover">
+  <span class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#143f38"/><path fill="#e3b965" d="M5 11 16 4.5v11L5 22z"/><path fill="#fff" d="M16 4.5 27 11v11l-4-2.4v-6l-3.6-2.1v6L16 15.5z"/><path fill="none" stroke="#e3b965" stroke-width="1.8" stroke-linejoin="round" d="M5 22l11 6.5L27 22"/></svg>PlanRise</span>
+  <p>Walk through a home before it is built.</p>
+</section>
+<main>
+  <form id="signIn" novalidate>
+    <p class="kicker">Member access</p>
+    <h1 id="title">Welcome back</h1>
+    <p class="note" id="lead">Sign in to open your plans.</p>
+    <label id="codeRow" hidden><span id="codeLabel">Setup code</span><input id="code" type="text" autocomplete="off" spellcheck="false"></label>
+    <label id="nameRow"><span id="nameLabel">Email or user ID</span><span class="field"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM4 17c0-3 2.500-5 6-5s6 2 6 5"/></svg><input id="name" type="text" autocomplete="username" autocapitalize="none" spellcheck="false"></span></label>
+    <label id="passwordRow"><span id="passwordLabel">Password</span><span class="field"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 9h10v8H5zM7 9V6a3 3 0 0 1 6 0v3"/></svg><input id="password" type="password" autocomplete="current-password"><button type="button" class="plain" id="show" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 10s3-5 8-5 8 5 8 5-3 5-8 5-8-5-8-5z"/><circle cx="10" cy="10" r="2.500"/></svg></button></span></label>
+    <label id="againRow" hidden><span id="againLabel">New password</span><span class="field"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 9h10v8H5zM7 9V6a3 3 0 0 1 6 0v3"/></svg><input id="again" type="password" autocomplete="new-password"></span></label>
+    <p class="error" id="error" role="alert"></p>
+    <button class="primary" id="go">Sign in</button>
+    <p class="note" id="swapRow" hidden><span id="swapText"></span> <button type="button" class="link" id="swap"></button><button type="button" class="link" id="back" hidden>Change the email</button></p>
+    <p class="note" id="foot">Need access or a new password? Ask your administrator.</p>
+  </form>
+</main>
+<script type="module" src="js/login.js"></script>
+</body>
+</html>
