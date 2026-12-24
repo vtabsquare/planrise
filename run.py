@@ -1,7 +1,7 @@
 """Starts PlanRise and opens it in the browser:  py run.py
 
 Needs only Python 3.9 or newer: no Node and no packages.
-Options: --port 8000, --no-browser
+Options: --port 8000, --no-browser, --test-email you@example.com (sends a test and stops)
 """
 import argparse
 import json
@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
-from accounts import Accounts, Problem, mail_ready
+from accounts import Accounts, Problem, mail_ready, send_mail
 from memory import Memory
 
 HERE = Path(__file__).resolve().parent
@@ -317,8 +317,17 @@ def main():
     parser = argparse.ArgumentParser(description="Start PlanRise.")
     parser.add_argument("--port", type=int)
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--test-email", metavar="ADDRESS")
     args = parser.parse_args()
     load_env()
+    if args.test_email:
+        if not mail_ready():
+            sys.exit("Email is not set up. Fill in BREVO_EMAIL and BREVO_API_KEY in the .env file and save it.")
+        try:
+            send_mail(args.test_email, "PlanRise test email", "It works. PlanRise can send sign-up codes.\n")
+        except Exception as e:
+            sys.exit(f"The test email could not be sent. {e}")
+        return print(f"Sent to {args.test_email}. Check the inbox and the spam folder.")
     open_accounts()
     first = args.port or int(os.environ.get("PORT") or 5173)
     host = os.environ.get("HOST") or "127.0.0.1"  # only this computer, unless HOST is set
@@ -334,11 +343,11 @@ def main():
     if server is None:
         sys.exit(f"Port {first} is already in use. Try: py run.py --port {first + 20}")
     url = f"http://127.0.0.1:{server.server_port}"  # Windows is slow to look up "localhost"
-    if accounts.needs_setup:
+    if accounts.needs_admin:
         print(f"First start: create the administrator account in the browser. Setup code: {accounts.setup_code}")
     print(f"PlanRise is running at {url}\nAI reading is {'on' if os.environ.get('GEMINI_API_KEY') else 'off'}. Sign-up emails are {'on' if mail_ready() else 'off'}. Press Ctrl+C to stop.", flush=True)
     if not args.no_browser:
-        threading.Timer(0.5, webbrowser.open, [f"{url}/#setup={accounts.setup_code}" if accounts.needs_setup else url]).start()
+        threading.Timer(0.5, webbrowser.open, [f"{url}/#setup={accounts.setup_code}" if accounts.needs_admin else url]).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

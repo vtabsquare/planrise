@@ -4,7 +4,7 @@ let mode = 'login', pending = null; // pending: the sign-up that waits for its c
 const keep = (p) => { pending = p; try { if (p) sessionStorage.setItem('planrise-signup', JSON.stringify(p)); else sessionStorage.removeItem('planrise-signup'); } catch { /* no storage */ } };
 const SWAP = { login: ['New here?', 'Create an account'], signup: ['Already have an account?', 'Sign in'], code: ['No email?', 'Send a new code'] };
 const TEXT = {
-  login: ['Welcome back', 'Sign in to open your plans.', 'Password', 'Sign in', 'Need access or a new password? Ask your administrator.'],
+  login: ['Welcome back', 'Sign in to open your plans.', 'Password', 'Sign in', 'Forgot your password? Ask your administrator.'],
   setup: ['Set up PlanRise', 'Create the administrator account. You can add other people after this.', 'Choose a password', 'Create account', 'Use at least 10 characters. Nobody can read it back, so keep it somewhere safe.'],
   signup: ['Create your account', 'We send a code to your email to check that it is yours.', 'Choose a password', 'Send me the code', 'Use at least 10 characters for the password.'],
   code: ['Check your email', '', '', 'Verify and open PlanRise', 'The code works for 10 minutes. If it does not arrive, look in the spam folder.'],
@@ -52,4 +52,5 @@ $('back').onclick = () => { const name = pending?.name ?? ''; keep(null); show('
 $('code').value = /^#setup=([0-9a-f]+)$/.exec(location.hash)?.[1] ?? ''; if (location.hash) history.replaceState(null, '', './');
 const status = await fetch('api/status').then((r) => r.json()).catch(() => ({}));
 try { pending = JSON.parse(sessionStorage.getItem('planrise-signup')); } catch { /* no storage */ }
-show(status.setup ? 'setup' : status.user?.mustChange ? 'password' : pending ? 'code' : 'login');
+// The administrator's own link opens the setup form. Everyone else signs in, or signs up while nobody has an account yet.
+show($('code').value ? 'setup' : status.user?.mustChange ? 'password' : pending ? 'code' : status.setup ? 'signup' : 'login');

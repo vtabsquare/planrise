@@ -2,6 +2,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
+import { keep } from './cloud.js';
 
 const MOST = 400, PER_HOUR = 60;
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
@@ -10,7 +11,7 @@ const real = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0.05 && 
 export function openMemory(folder) {
   const file = path.join(folder, 'memory.json'); let data = { settings: {}, entries: [] };
   try { const d = JSON.parse(readFileSync(file, 'utf8')); if (d && Array.isArray(d.entries)) data = { settings: d.settings ?? {}, entries: d.entries }; } catch (e) { if (e.code !== 'ENOENT') { console.error('The memory file could not be read; it is kept as memory-damaged.json.'); try { renameSync(file, path.join(folder, 'memory-damaged.json')); } catch { /* stays where it is */ } } }
-  const save = () => { mkdirSync(folder, { recursive: true }); writeFileSync(`${file}.new`, JSON.stringify(data)); renameSync(`${file}.new`, file); };
+  const save = () => { const text = JSON.stringify(data); mkdirSync(folder, { recursive: true }); writeFileSync(`${file}.new`, text); renameSync(`${file}.new`, file); keep('memory.json', text); };
   const admin = (me) => { if (me.role !== 'admin') fail(403, 'Only an administrator can do this.'); }, added = new Map();
   const api = {
     get settings() { return { autoFix: data.settings.autoFix !== false, learn: data.settings.learn !== false }; },

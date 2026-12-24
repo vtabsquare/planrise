@@ -126,6 +126,16 @@ class Launcher(unittest.TestCase):
             server.login.side_effect = smtplib.SMTPAuthenticationError(535, b"bad")
             self.assertEqual(self.post("/api/signup", {"name": "down@example.com", "password": pw}, "x")[0], 502)
 
+    def test_google_script(self):
+        self.set_up(); os.environ["GOOGLE_SCRIPT_URL"] = "https://script.example/secret/exec"
+        body = {"name": "new@example.com", "password": "a long new word 3"}
+        with mock.patch("accounts.urllib.request.urlopen", return_value=io.BytesIO(b'{"result":"OK"}')) as call:
+            made = self.post("/api/signup", body, "new")[1]
+        sent = json.loads(call.call_args[0][0].data); self.assertEqual((sent["do"], sent["to"]), ("mail", "new@example.com"))
+        self.assertEqual(self.post("/api/signup/code", {**made, "code": re.search(r"\d{6}", sent["text"]).group()}, "new")[0], 200)
+        with mock.patch("accounts.urllib.request.urlopen", return_value=io.BytesIO(b"<html>")):
+            self.assertEqual(self.post("/api/signup", {**body, "name": "two@example.com"}, "x")[0], 502)
+
     def test_files(self):
         self.set_up()
         self.assertEqual(self.ask("GET", "/")[0], 200)

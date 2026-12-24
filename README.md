@@ -16,7 +16,7 @@ Or with Node 20 or newer: `npm start`, then open http://localhost:5173.
 
 ## Sign in
 
-The first start opens a page where you create the administrator account. If the page asks for a setup code, copy it from the window where the app was started.
+The first start opens a page where you create the administrator account. That page only opens from the link printed in the window where the app was started; everyone else sees sign in and sign up. Or set `ADMIN_EMAIL` in `.env`: whoever signs up with that address, and types in the emailed code, becomes the administrator.
 
 The administrator opens **Manage users** from the round button at the top right to create users, reset passwords and disable accounts. A new user gets a temporary password, shown once, and chooses their own at the first sign-in. A sign-in lasts 12 hours, or until the app is restarted.
 
@@ -32,7 +32,13 @@ If a picture holds several floor plans, a large window shows them side by side. 
 
 **Create an account** on the sign-in page lets anyone make a member account. They enter an email address and a password, get a 6-digit code by email, and the account is made only when that code is typed in. A code works for 10 minutes and 5 tries. New accounts appear in **Manage users**, where an administrator can disable them.
 
-The codes need a mail account to send from. A free Gmail account works, for a few hundred emails a day:
+The codes need a mail account to send from. A free Brevo account sends 300 emails a day, and also works on Render's free plan:
+
+1. In Brevo, add your address under **Settings > Senders, Domains, IPs > Senders** and verify it.
+2. Make a key under **Settings > SMTP & API > API Keys & MCP**.
+3. Put both in `.env` as `BREVO_EMAIL` and `BREVO_API_KEY`, and try it: `py run.py --test-email you@example.com`
+
+Or use Gmail directly, where the host allows mail ports:
 
 1. Turn on 2-Step Verification for that Google account.
 2. Open https://myaccount.google.com/apppasswords, make an app password named PlanRise, and copy the 16 letters.
@@ -43,7 +49,7 @@ MAIL_USER=your.address@gmail.com
 MAIL_PASSWORD=the 16 letters
 ```
 
-The start message then says "Sign-up emails are on". Until then the page tells visitors that sign-up is not ready. To close sign-up, empty `MAIL_PASSWORD`. `MAIL_HOST`, `MAIL_PORT` and `MAIL_FROM` are for other mail services. At most 60 codes are sent per hour.
+The start message then says "Sign-up emails are on". Until then the page tells visitors that sign-up is not ready. To close sign-up, empty `BREVO_API_KEY` or `MAIL_PASSWORD`. `MAIL_HOST`, `MAIL_PORT` and `MAIL_FROM` are for other mail services. At most 60 codes are sent per hour.
 
 ## Accounts file
 
@@ -121,6 +127,17 @@ The open project is saved in this browser on this device, separately for each us
 ## Put it online
 
 - **With sign-in:** run `server.js` on a Node host, or `run.py` on a Python host with `HOST=0.0.0.0`. Use HTTPS, and give it a disk that keeps files between restarts, with `DATA_DIR` pointing there. Otherwise the accounts are lost each time the host restarts. Read the setup code in the host's log. Set `GEMINI_API_KEY` there if you want AI reading.
+- **On Render's free plan:** its disk is wiped whenever the app sleeps or restarts, and it blocks mail ports. Use a web service with build command `npm install`, start command `node server.js`, and these environment variables:
+
+  | Name | Value |
+  |---|---|
+  | `ADMIN_EMAIL` | the address that becomes administrator |
+  | `GOOGLE_SCRIPT_URL` | the web address of `google-script.gs`, see below |
+  | `GEMINI_API_KEY` | optional, for AI |
+
+  People sign in again after the app has slept. An account made in the moment an update is going live can be lost. Only `server.js` keeps accounts online.
+
+  **The Google script** sends the codes from your Gmail (100 a day) and keeps the accounts. At https://script.google.com make a new project, paste in `google-script.gs`, run `test` once and allow it, then choose Deploy > New deployment > Web app, execute as Me, access for Anyone. Its address ends in `/exec` and works like a password, so never share it. What the AI learned is not kept this way. Instead of the script, `BREVO_EMAIL` with `BREVO_API_KEY` can send the codes, and `UPSTASH_REDIS_REST_URL` with `UPSTASH_REDIS_REST_TOKEN` can keep everything.
 - **Without sign-in:** the `public` folder also works on any free static host. Anyone with the link can then use the app, and there is no AI reading.
 
 ## What it can and cannot read
@@ -149,7 +166,7 @@ The app shows this guide under "Which plans work?" (text in `public/js/guide.js`
 - `public/js/scene.js` and `furniture3d.js` build the 3D view, tour and exports
 - `public/js/score.js` scores a plan; `agent.js` makes and checks changes; `assist.js` talks to the AI; `home.js` lays out new homes and reads simple requests; `symbols.js` compares drawn symbols
 - `run.py` (Python) and `server.js` (Node) do the same job: serve the app and call Gemini
-- `accounts.js` and `accounts.py` hold the sign-in and sign-up rules for each, and share one file format; `mail.js` sends the codes for `server.js`
+- `accounts.js` and `accounts.py` hold the sign-in and sign-up rules for each, and share one file format; `mail.js` sends the codes for `server.js`; `cloud.js` keeps the data in an online store for hosts without a lasting disk
 - `memory.js` and `memory.py` keep what was learned and the AI switches
 - `ai-request.json` holds the AI prompts both of them use
 - `public/vendor` is three.js 0.188 (MIT licence)

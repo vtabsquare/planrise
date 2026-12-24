@@ -11,6 +11,8 @@ import sys
 import threading
 import time
 import unicodedata
+import urllib.error
+import urllib.request
 from datetime import datetime, timezone
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
@@ -30,16 +32,33 @@ class Problem(Exception):
 
 def mail_settings():
     get = lambda name: (os.environ.get(name) or "").strip()
-    return get("MAIL_USER"), re.sub(r"\s", "", get("MAIL_PASSWORD")), get("MAIL_HOST") or "smtp.gmail.com", int(get("MAIL_PORT") or 465), get("MAIL_FROM") or get("MAIL_USER")
+    return get("MAIL_USER"), re.sub(r"\s", "", get("MAIL_PASSWORD")), get("MAIL_HOST") or "smtp.gmail.com", int(get("MAIL_PORT") or 465), (get("BREVO_API_KEY") and get("BREVO_EMAIL")) or get("MAIL_FROM") or get("MAIL_USER")
 
 
 def mail_ready():
-    user, password, *_ = mail_settings()
-    return bool(user and password)
+    user, password, _, _, sender = mail_settings()
+    return bool((os.environ.get("GOOGLE_SCRIPT_URL") or "").strip()) or bool(sender and os.environ.get("BREVO_API_KEY")) or bool(user and password)
 
 
 def send_mail(to, subject, text):
     user, password, host, port, sender = mail_settings()
+    brevo, script = ((os.environ.get(k) or "").strip() for k in ("BREVO_API_KEY", "GOOGLE_SCRIPT_URL"))
+    if script:  # the owner's Google script; its address works like a password, so errors never show it
+        try:
+            with urllib.request.urlopen(urllib.request.Request(script, json.dumps({"do": "mail", "to": to, "subject": subject, "text": text}).encode(), {"Content-Type": "application/json"}), timeout=40) as reply:
+                said = json.loads(reply.read())
+        except (OSError, ValueError) as e:
+            raise OSError(f"The Google script did not answer properly ({type(e).__name__}).") from None
+        if said.get("result") != "OK":
+            raise OSError(f"The Google script said: {str(said.get('error'))[:200]}")
+        return
+    if brevo:  # a web service, for hosts that block SMTP
+        body = {"sender": {"name": "PlanRise", "email": sender}, "to": [{"email": to}], "subject": subject, "textContent": text}
+        try:
+            urllib.request.urlopen(urllib.request.Request("https://api.brevo.com/v3/smtp/email", json.dumps(body).encode(), {"api-key": brevo, "Content-Type": "application/json", "Accept": "application/json"}), timeout=20).close()
+        except urllib.error.HTTPError as e:
+            raise OSError(f"Brevo answered {e.code}: {e.read(300).decode('utf-8', 'replace')}") from None
+        return
     local = host in ("127.0.0.1", "localhost", "::1")
     message = EmailMessage()
     message["From"], message["To"], message["Subject"] = f"PlanRise <{sender}>", to, subject
@@ -95,10 +114,20 @@ class Accounts:
         self.users = json.loads(self.file.read_text(encoding="utf-8"))["users"] if self.file.is_file() else []
         self.sessions, self.misses, self.waiting, self.mails, self.lock = {}, {}, {}, {}, threading.RLock()
         self.setup_code = secrets.token_hex(9)
+        # The owner of this address becomes administrator by signing up like anyone else.
+        self.owner = (os.environ.get("ADMIN_EMAIL") or "").strip().lower()
+        for user in self.users:
+            if self.owner and user["name"] == self.owner and user["role"] != "admin":
+                user["role"] = "admin"
+                self._store()
 
     @property
     def needs_setup(self):
         return not self.users
+
+    @property
+    def needs_admin(self):
+        return not any(u["role"] == "admin" for u in self.users)
 
     # Helpers. Callers hold the lock.
     def _store(self):
@@ -163,7 +192,7 @@ class Accounts:
             return show(user) if user and user["active"] else None
 
     def setup(self, ip, data):
-        if self.users:
+        if not self.needs_admin:
             raise Problem(409, "This app is already set up. Sign in instead.")
         self._guard(ip, "setup")
         if data.get("code") != self.setup_code:
@@ -173,8 +202,10 @@ class Accounts:
         check_password(data.get("password"), name)
         user = {"id": secrets.token_hex(8), "name": name, "role": "admin", "active": True, "lastSignIn": now_text(), **self._secret(data["password"], False)}
         with self.lock:
-            if self.users:
+            if not self.needs_admin:
                 raise Problem(409, "This app is already set up. Sign in instead.")
+            if self._find(name=name):
+                raise Problem(409, "There is already an account with that user ID.")
             self.users.append(user)
             self._store()
             return self._start(user)
@@ -232,8 +263,6 @@ class Accounts:
         return wait
 
     def sign_up(self, ip, data):
-        if self.needs_setup:
-            raise Problem(409, "This app is not set up yet.")
         if not mail_ready():
             raise Problem(503, "Sign-up is not ready yet: email is not set up on this server. Ask your administrator.")
         name = data["name"].strip().lower() if isinstance(data.get("name"), str) else ""
@@ -268,7 +297,7 @@ class Accounts:
             del self.waiting[ticket]
             if self._find(name=wait["name"]):
                 raise Problem(409, "There is already an account with that email address. Sign in instead.")
-            user = {"id": secrets.token_hex(8), "name": wait["name"], "role": "member", "active": True, "lastSignIn": now_text(), **wait["secret"]}
+            user = {"id": secrets.token_hex(8), "name": wait["name"], "role": "admin" if wait["name"] == self.owner else "member", "active": True, "lastSignIn": now_text(), **wait["secret"]}
             self.users.append(user)
             self._store()
             return self._start(user)

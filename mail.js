@@ -1,15 +1,23 @@
-// Sends plain emails over SMTP for server.js. run.py uses Python's own mail library with the same settings.
+// Sends plain emails for server.js: over SMTP, or, where a host blocks SMTP as Render's free plan does, through the owner's
+// Google script or Brevo.
+// accounts.py does the same for run.py, with the same settings.
 import net from 'node:net';
 import tls from 'node:tls';
 import { randomBytes } from 'node:crypto';
+import { askScript } from './cloud.js';
 
-const settings = () => { const e = process.env; return { user: e.MAIL_USER?.trim(), pass: e.MAIL_PASSWORD?.replace(/\s/g, ''), host: e.MAIL_HOST || 'smtp.gmail.com', port: Number(e.MAIL_PORT) || 465, from: e.MAIL_FROM?.trim() || e.MAIL_USER?.trim() }; };
-export const mailReady = () => { const s = settings(); return Boolean(s.user && s.pass); };
+const settings = () => { const e = process.env; return { user: e.MAIL_USER?.trim(), pass: e.MAIL_PASSWORD?.replace(/\s/g, ''), host: e.MAIL_HOST || 'smtp.gmail.com', port: Number(e.MAIL_PORT) || 465, brevo: e.BREVO_API_KEY?.trim(), from: (e.BREVO_API_KEY?.trim() && e.BREVO_EMAIL?.trim()) || e.MAIL_FROM?.trim() || e.MAIL_USER?.trim() }; };
+export const mailReady = () => { const s = settings(); return Boolean(process.env.GOOGLE_SCRIPT_URL?.trim()) || Boolean(s.from && s.brevo) || Boolean(s.user && s.pass); };
 const LOCAL = new Set(['127.0.0.1', 'localhost', '::1']);
 
 export async function sendMail({ to, subject, text }) {
-  const { user, pass, host, port, from } = settings(), local = LOCAL.has(host);
-  if ([to, from, subject].some((v) => /[\r\n<>]/.test(v))) throw new Error('Bad mail header.');
+  const { user, pass, host, port, from, brevo } = settings(), local = LOCAL.has(host);
+  if ([to, from ?? '', subject].some((v) => /[\r\n<>]/.test(v))) throw new Error('Bad mail header.');
+  if (process.env.GOOGLE_SCRIPT_URL?.trim()) { await askScript({ do: 'mail', to, subject, text }); return; }
+  if (brevo) {
+    const res = await fetch('https://api.brevo.com/v3/smtp/email', { method: 'POST', headers: { 'api-key': brevo, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ sender: { name: 'PlanRise', email: from }, to: [{ email: to }], subject, textContent: text }), signal: AbortSignal.timeout(20_000) });
+    if (!res.ok) throw new Error(`Brevo answered ${res.status}: ${(await res.text()).slice(0, 200)}`); return;
+  }
   let socket, buffer = '', waiting = null, failed = null;
   const stop = (e) => { failed ??= e; waiting?.no(failed); waiting = null; };
   const pump = () => { const m = /^(?:\d{3}-.*\r?\n)*(\d{3})(?: .*)?\r?\n/.exec(buffer); if (m && waiting) { buffer = buffer.slice(m[0].length); const w = waiting; waiting = null; w.ok({ code: Number(m[1]), text: m[0].trim() }); } };

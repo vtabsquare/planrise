@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { openAccounts } from './accounts.js';
+import { allKept, bringBack, cloudReady } from './cloud.js';
 import { mailReady } from './mail.js';
 import { openMemory } from './memory.js';
 
@@ -12,6 +13,7 @@ const MAX_BODY = 6 * 1024 * 1024;
 const PER_HOUR = { read: 20, fix: 30, chat: 60 };
 const OPEN = new Set(['/login.html', '/style.css', '/js/login.js', '/img/login.jpg']); // all a visitor sees before signing in
 const DATA = process.env.DATA_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), 'data');
+await bringBack(DATA, ['users.json', 'memory.json']);
 export const accounts = openAccounts(DATA);
 const memory = openMemory(DATA);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.json': 'application/json' };
@@ -92,17 +94,20 @@ async function body(req) {
   try { const v = JSON.parse(Buffer.concat(chunks)); if (!v || typeof v !== 'object') throw 0; return v; } catch { throw Object.assign(new Error('Bad request.'), { status: 400 }); }
 }
 
+// Behind Render every visitor seems to come from the same address; the real one is in this header, which visitors cannot set there.
+const addressOf = (req) => (process.env.RENDER && req.headers['cf-connecting-ip']) || req.socket.remoteAddress;
+
 export const server = http.createServer(async (req, res) => {
   const json = (status, data, cookie) => { res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...(cookie === undefined ? {} : { 'Set-Cookie': `planwalk=${cookie}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${cookie ? 43200 : 0}${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}` }) }); res.end(JSON.stringify(data)); };
   try {
     const url = new URL(req.url, 'http://x');
-    const token = /(?:^|;\s*)planwalk=([0-9a-f]{64})/.exec(req.headers.cookie ?? '')?.[1], me = accounts.who(token), ip = req.socket.remoteAddress, api = url.pathname.startsWith('/api/') && url.pathname.slice(5), post = req.method === 'POST';
+    const token = /(?:^|;\s*)planwalk=([0-9a-f]{64})/.exec(req.headers.cookie ?? '')?.[1], me = accounts.who(token), ip = addressOf(req), api = url.pathname.startsWith('/api/') && url.pathname.slice(5), post = req.method === 'POST';
     if (api === 'status') return json(200, { ai: Boolean(me && process.env.GEMINI_API_KEY), ...(me ? { settings: memory.settings } : {}), setup: accounts.needsSetup, user: me });
     if (post && api === 'setup') return json(200, {}, await accounts.setup(ip, await body(req)));
     if (post && api === 'login') return json(200, {}, await accounts.signIn(ip, await body(req)));
     if (post && api === 'signup') return json(200, await accounts.signUp(ip, await body(req)));
     if (post && api === 'signup/again') return json(200, await accounts.sendAgain(ip, await body(req)));
-    if (post && api === 'signup/code') return json(200, {}, accounts.confirm(await body(req)));
+    if (post && api === 'signup/code') return json(200, {}, await accounts.confirm(await body(req)));
     if (post && api === 'logout') { await body(req); accounts.signOut(token); return json(200, {}, ''); }
     if (api && !me) return json(401, { error: 'Please sign in again.' });
     if (post && api === 'password') return json(200, {}, await accounts.changePassword(ip, me, await body(req)));
@@ -125,7 +130,7 @@ export const server = http.createServer(async (req, res) => {
       if (req.method !== 'POST') return json(405, { error: 'Use POST.' });
       if (!process.env.GEMINI_API_KEY) return json(503, { error: 'AI reading is not set up on this server.' });
       if (!memory.settings.autoFix) return json(403, { error: 'An administrator has turned off sending plans to the AI.' });
-      if (!allowed(req.socket.remoteAddress)) return json(429, { error: 'Too many AI readings this hour.' });
+      if (!allowed(ip)) return json(429, { error: 'Too many AI readings this hour.' });
       const b = await body(req);
       if (typeof b?.image !== 'string' || !PICTURE.test(b.mimeType)) return json(400, { error: 'Send a PNG, JPEG or WebP image.' });
       return json(200, await ask(TASKS, [{ type: 'image', data: b.image, mime_type: b.mimeType }]));
@@ -146,5 +151,7 @@ export const server = http.createServer(async (req, res) => {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const port = Number(process.env.PORT) || 5173;
-  server.listen(port, () => console.log(`PlanRise: http://localhost:${port}${accounts.needsSetup ? `/#setup=${accounts.setupCode}\nOpen that link to create the administrator account. Setup code: ${accounts.setupCode}` : ''}\nAI reading is ${process.env.GEMINI_API_KEY ? 'on' : 'off'}. Sign-up emails are ${mailReady() ? 'on' : 'off'}.`));
+  const url = process.env.RENDER_EXTERNAL_URL || `http://localhost:${port}`;
+  process.on('SIGTERM', async () => { await Promise.race([allKept(), new Promise((ok) => setTimeout(ok, 10_000))]); process.exit(0); });
+  server.listen(port, () => console.log(`PlanRise: ${url}${accounts.needsAdmin ? `\nThere is no administrator yet. Open this link to create one: ${url}/#setup=${accounts.setupCode}${process.env.ADMIN_EMAIL && mailReady() ? '\nOr sign up in the app with the ADMIN_EMAIL address.' : ''}` : ''}\nAI reading is ${process.env.GEMINI_API_KEY ? 'on' : 'off'}. Sign-up emails are ${mailReady() ? 'on' : 'off'}. Accounts are kept ${cloudReady() ? 'in the online store' : 'on this disk'}.`));
 }

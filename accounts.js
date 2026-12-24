@@ -2,6 +2,7 @@
 import { createHash, randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { keep } from './cloud.js';
 import { mailReady, sendMail } from './mail.js';
 
 const HOURS = 12 * 3600_000, WINDOW = 15 * 60_000, TRIES = 8, TRIES_PER_IP = 40;
@@ -15,7 +16,10 @@ export function openAccounts(dir) {
   const file = path.join(dir, 'users.json'), sessions = new Map(), misses = new Map(), waiting = new Map(), mails = new Map();
   const users = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).users : [];
   const setupCode = randomBytes(9).toString('hex');
-  const store = () => { mkdirSync(dir, { recursive: true }); writeFileSync(`${file}.new`, JSON.stringify({ users }, null, 2)); try { chmodSync(`${file}.new`, 0o600); } catch { /* not supported on this disk */ } renameSync(`${file}.new`, file); };
+  const store = () => { mkdirSync(dir, { recursive: true }); const text = JSON.stringify({ users }, null, 2); writeFileSync(`${file}.new`, text); try { chmodSync(`${file}.new`, 0o600); } catch { /* not supported on this disk */ } renameSync(`${file}.new`, file); return keep('users.json', text); };
+  // The owner of this address becomes administrator by signing up like anyone else.
+  const owner = (process.env.ADMIN_EMAIL ?? '').trim().toLowerCase(), needsAdmin = () => !users.some((u) => u.role === 'admin');
+  for (const u of users) if (owner && u.name === owner && u.role !== 'admin') { u.role = 'admin'; store(); }
   const byName = (name) => users.find((u) => u.name === name);
   const byId = (id) => { const u = users.find((q) => q.id === id); if (!u) throw fail(404, 'That account no longer exists.'); return u; };
   const show = (u) => ({ id: u.id, name: u.name, role: u.role, active: u.active, mustChange: u.mustChange, lastSignIn: u.lastSignIn });
@@ -47,13 +51,14 @@ export function openAccounts(dir) {
   return {
     setupCode,
     get needsSetup() { return !users.length; },
+    get needsAdmin() { return needsAdmin(); },
     who(token) { const s = sessions.get(token), u = s && s.until > Date.now() ? users.find((q) => q.id === s.id && q.active) : null; return u ? show(u) : null; },
     async setup(ip, { code, name, password }) {
-      if (users.length) throw fail(409, 'This app is already set up. Sign in instead.');
+      if (!needsAdmin()) throw fail(409, 'This app is already set up. Sign in instead.');
       guard(ip, 'setup'); if (code !== setupCode) { miss(ip, 'setup'); throw fail(403, 'That setup code is not right. It is shown in the window where the app was started.'); }
       const n = cleanName(name); checkPassword(password, n);
       const u = { id: randomBytes(8).toString('hex'), name: n, role: 'admin', active: true, lastSignIn: new Date().toISOString() }; await setPassword(u, password, false);
-      if (users.length) throw fail(409, 'This app is already set up. Sign in instead.');
+      if (!needsAdmin()) throw fail(409, 'This app is already set up. Sign in instead.'); if (byName(n)) throw fail(409, 'There is already an account with that user ID.');
       users.push(u); store(); return start(u);
     },
     async signIn(ip, { name, password }) {
@@ -64,18 +69,19 @@ export function openAccounts(dir) {
     },
     // The account is only made once the code from the email is typed in. Until then nothing is stored.
     async signUp(ip, { name, password }) {
-      if (!users.length) throw fail(409, 'This app is not set up yet.'); if (!mailReady()) throw fail(503, 'Sign-up is not ready yet: email is not set up on this server. Ask your administrator.');
+      if (!mailReady()) throw fail(503, 'Sign-up is not ready yet: email is not set up on this server. Ask your administrator.');
       const n = typeof name === 'string' ? name.trim().toLowerCase() : ''; if (n.length > 80 || !/^[a-z0-9_%+-]+(\.[a-z0-9_%+-]+)*@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(n)) throw fail(400, 'Enter a full email address, such as name@example.com.');
       checkPassword(password, n); const now = Date.now(); for (const [t, w] of waiting) if (w.gone < now) waiting.delete(t); if (waiting.size >= 1000) throw fail(503, 'Too many people are signing up right now. Try again later.');
       const ticket = randomBytes(24).toString('hex'), w = { name: n, gone: now + HOUR }; await setPassword(w, password, false); await sendCode(ip, ticket, w); waiting.set(ticket, w); return { ticket };
     },
     async sendAgain(ip, { ticket }) { const w = waiting.get(ticket); if (!w || w.gone < Date.now()) throw fail(410, 'This sign-up has expired. Start again.'); await sendCode(ip, ticket, w); return {}; },
-    confirm({ ticket, code }) {
+    async confirm({ ticket, code }) {
       const w = waiting.get(ticket); if (!w || w.gone < Date.now()) throw fail(410, 'This sign-up has expired. Start again.');
       if (w.until < Date.now() || w.tries >= CODE_TRIES) throw fail(410, 'That code no longer works. Send a new one.');
       w.tries++; if (!w.code || typeof code !== 'string' || !timingSafeEqual(w.code, codeHash(ticket, code))) throw fail(403, w.tries >= CODE_TRIES ? 'That code is not right, and it no longer works. Send a new one.' : 'That code is not right. Check the newest email.');
       waiting.delete(ticket); if (byName(w.name)) throw fail(409, 'There is already an account with that email address. Sign in instead.');
-      const u = { id: randomBytes(8).toString('hex'), name: w.name, role: 'member', active: true, lastSignIn: new Date().toISOString(), salt: w.salt, hash: w.hash, mustChange: false }; users.push(u); store(); return start(u);
+      const u = { id: randomBytes(8).toString('hex'), name: w.name, role: w.name === owner ? 'admin' : 'member', active: true, lastSignIn: new Date().toISOString(), salt: w.salt, hash: w.hash, mustChange: false }; users.push(u);
+      if (!(await store())) { users.splice(users.indexOf(u), 1); store(); throw fail(503, 'Your account could not be saved. Sign up again in a minute.'); } return start(u);
     },
     signOut(token) { sessions.delete(token); },
     async changePassword(ip, me, { current, password }) {
