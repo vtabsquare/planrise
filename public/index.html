@@ -8,6 +8,7 @@
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23143f38'/><path fill='%23e3b965' d='M5 11 16 4.5v11L5 22z'/><path fill='%23fff' d='M16 4.5 27 11v11l-4-2.4v-6l-3.6-2.1v6L16 15.5z'/><path fill='none' stroke='%23e3b965' stroke-width='1.8' stroke-linejoin='round' d='M5 22l11 6.5L27 22'/></svg>">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="capture.css">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
 <body class="studio" data-step="edit" data-page="wait">
@@ -110,6 +111,7 @@
   <section class="hero" id="about">
     <h1>Walk through a home before it is built</h1>
     <p class="lead">PlanRise turns a picture of a floor plan into a 3D home. Change its rooms and furniture, estimate the cost, and walk inside. No plan yet? Describe the home you want.</p>
+    <button id="homeCapture"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 12 6 8h5l2-3h6l2 3h6l2 4v12H3z"/><circle cx="16" cy="16" r="5"/></svg><span><strong>Scan a home in 360°</strong><small>Guided camera or house video</small></span><span aria-hidden="true">→</span></button>
     <div class="ways">
       <div class="way">
         <label class="drop" id="homeDrop"><input type="file" id="homeFile" accept="image/png,image/jpeg,image/webp,image/avif,image/svg+xml"><svg aria-hidden="true"><use href="#i-upload"/></svg><strong>Upload a floor plan</strong><span>Choose a picture or drop it here</span><span>PNG, JPG, WebP, AVIF or SVG</span></label>
@@ -201,6 +203,7 @@
     <button class="item" id="sampleHome" data-sample="samples/home.svg"><svg aria-hidden="true"><use href="#i-plan"/></svg><span><strong>Try a two-bedroom home</strong><small>A sample with room names</small></span></button>
     <button class="item" id="sampleSketch" data-sample="samples/sketch.svg"><svg aria-hidden="true"><use href="#i-fix"/></svg><span><strong>Try a simple line sketch</strong><small>A sample drawn with thin lines</small></span></button>
     <button class="item" id="blank"><svg aria-hidden="true"><use href="#i-wall"/></svg><span><strong>Draw from scratch</strong><small>Start with an empty sheet</small></span></button>
+    <button class="item" id="studioCapture"><svg aria-hidden="true"><use href="#i-orbit"/></svg><span><strong>Guided 360° capture</strong><small>Camera, video or review a scan</small></span></button>
     <button class="item" id="openProject"><svg aria-hidden="true"><use href="#i-open"/></svg><span><strong>Open a saved project</strong><small>A PlanRise project file</small></span></button>
     <button class="item" id="previous" hidden><svg aria-hidden="true"><use href="#i-back"/></svg><span><strong>Go back to the previous project</strong><small>The one you had open before this</small></span></button>
   </div>

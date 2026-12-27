@@ -303,10 +303,35 @@ $('wallHeight').onchange = (e) => { const h = Number(e.target.value); if (h >= 2
 $('floorUp').onclick = () => arrange(1); $('floorDown').onclick = () => arrange(-1); $('floorDelete').onclick = () => { if (confirm(`Remove ${project.floors[at].name} from this home? This cannot be undone.`)) arrange(0); };
 $('floorAlign').onclick = () => { if (phone.matches) panel(false); setTool('align'); }; $('floorAuto').onclick = () => { const a = lineUp(project.floors[0].plan, plan); if (a) { editor.remember(); plan.align = a; refresh(); } };
 
+// Load the capture tools only when requested. No video or still is included in project data.
+let scanHome;
+async function captureHome(file) {
+  try {
+    scanHome ??= (await import('./capture.js')).createCapture(async (draft, mode, close) => {
+      if (dirty && project?.floors.some(f => f.plan.walls.length)) {
+        if (!confirm('Open the scan as a new project? The current design will move to Previous project.')) return;
+        await saveNow();
+        if ($('saved').textContent !== 'Saved on this device') throw Error('Export your current project before replacing it. Device storage is unavailable.');
+      }
+      close();
+      await open(draft);
+      if (mode !== 'plan') await show(mode);
+      $('message').textContent = 'Capture draft. Verify dimensions and openings. Use the editor to adjust walls or add stairs.';
+    });
+    $('importDialog').close();
+    scanHome(file);
+  } catch (err) { console.error(err); alert('Could not open capture. Reload the app and try again.'); }
+}
+$('homeCapture').onclick = $('studioCapture').onclick = () => captureHome();
+
 // Import window
 $('file').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) readFile(f, $('useAi').checked); };
 // A plan can be dropped on the import window or anywhere in the studio.
-for (const t of ['dragover', 'dragleave', 'drop']) document.addEventListener(t, (e) => { e.preventDefault(); for (const d of [$('drop'), $('homeDrop')]) d.classList.toggle('over', t === 'dragover'); if (t === 'drop' && e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0], $('useAi').checked); });
+for (const t of ['dragover', 'dragleave', 'drop']) document.addEventListener(t, (e) => { e.preventDefault(); for (const d of [$('drop'), $('homeDrop')]) d.classList.toggle('over', t === 'dragover'); if (t === 'drop' && e.dataTransfer.files[0] && !document.querySelector('#scan[open]')) {
+  const f = e.dataTransfer.files[0];
+  if (f.type.startsWith('video/') || /\.(mp4|mov|webm)$/i.test(f.name)) captureHome(f);
+  else readFile(f, $('useAi').checked);
+} });
 const openSample = async (b) => { try { await readFile(await (await fetch(b.dataset.sample)).blob(), false, await (await fetch(b.dataset.sample.replace('.svg', '.json'))).json()); } catch (e) { console.error(e); say('The sample could not be loaded.'); } };
 document.querySelectorAll('[data-sample]').forEach((b) => { b.onclick = () => openSample(b); });
 $('blank').onclick = () => { say(''); open({ name: '', floors: [{ name: 'Floor 1', plan: emptyPlan(), image: null }] }); };

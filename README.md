@@ -2,6 +2,20 @@
 
 Turns a floor plan image into a 3D home you can walk through. No paid services and no packages to install. It runs with either Python or Node.
 
+## Guided 360° house capture
+
+Sign in and choose **Scan a home in 360°** on the home page or **Guided 360° capture** from the studio import dialog. Camera access needs HTTPS or localhost. Choose an existing video if camera or motion permission is unavailable.
+
+1. Measure the interior width of each rectangular room or section. Use a common front direction throughout the home. From near the centre, rotate in place and keep the lens at a fixed height. Capture eight overlapping directions per pass at level, 40° up and 40° down, plus straight up and down. Keep feet planted and check for obstacles. For other rooms, capture a stationary view on each side of the doorway or landing. Never operate the screen while walking on stairs.
+2. With the rear camera, face the front wall and tap **Set front 0°**. On supported motion sensors, auto-save waits for the target angle. Otherwise align each view manually. Recording a silent file is optional. Download it before leaving the camera screen.
+3. For a phone video, seek to the start and end of each uniform turn and extract the eight directions, or save individual frames from the player. Use the left-turn option for counterclockwise footage. Check every angle manually. Timestamps do not measure heading. With a level, stitched 2:1 video, pause at the centre of each room, choose the front direction and extract all 26 views. Use **Review photos** to look around. Raw dual-fisheye video must be stitched before use.
+4. Review the floor seams, lens angle and measured width. The camera model projects the four downward floor lines onto a flat floor. The ratio of opposing wall distances determines depth. Angles, lens distortion, furniture and movement affect the estimate. Use measured depth whenever possible. Choose the adjacent room, connecting wall and offset. Check shared doors and mark extra windows or doors. Split L-shaped rooms into aligned sections with an open passage. For upper floors, position stairs manually in the editor.
+5. Confirm coverage and dimensions before opening the draft in **2D**, **3D** or **Walk through**. Verify sizes independently before using the plan for construction or pricing.
+
+Capture runs locally with browser video decoding and canvas, with no extra API or package. Live video stops on closing or backgrounding capture. Captured stills are held in tab memory for review until Clear scan or reload. They are excluded from saved projects. The derived geometry uses the studio's existing project storage and sharing behaviour. The generated model is an editable approximation with standard wall and opening defaults. Coverage counts are sampled directions, not proof that every surface is visible. This workflow does not infer unseen rooms or reconstruct a textured mesh from arbitrary footage.
+
+For regression tests run `node --test test/capture.test.js`.
+
 ## Run it
 
 With Python 3.9 or newer, one script starts everything and opens the browser:
