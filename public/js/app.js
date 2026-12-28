@@ -350,7 +350,7 @@ $('projectFile').onchange = async (e) => { const f = e.target.files[0]; e.target
 const privacy = () => { $('privacy').hidden = ai.fix && $('useAi').checked; landing.setFix(ai.fix, $('useAi').checked); };
 $('homeAi').onchange = (e) => { $('useAi').checked = e.target.checked; $('useAi').onchange({ target: $('useAi') }); };
 $('useAi').onchange = (e) => { privacy(); try { localStorage.setItem('planrise-ai', e.target.checked ? 'on' : 'off'); } catch { /* the choice lasts for this visit */ } };
-function useSettings(s) { ai = { on: Boolean(s.ai), fix: Boolean(s.ai && s.settings?.autoFix), learn: Boolean(s.settings?.learn) }; $('aiRow').hidden = !ai.fix; landing.setAi(ai); let choice = null; try { choice = localStorage.getItem('planrise-ai'); } catch { /* no storage */ } $('useAi').checked = choice !== 'off'; privacy(); if (project) showScore(); }
+function useSettings(s) { ai = { on: Boolean(s.ai), fix: Boolean(s.ai && s.settings?.autoFix), learn: Boolean(s.settings?.learn), video: Boolean(s.video) }; $('aiRow').hidden = !ai.fix; landing.setAi(ai); let choice = null; try { choice = localStorage.getItem('planrise-ai'); } catch { /* no storage */ } $('useAi').checked = choice !== 'off'; privacy(); if (project) showScore(); }
 
 // Saving in this browser, for each user
 let timer = null;

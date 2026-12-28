@@ -7,10 +7,13 @@ import { openAccounts } from './accounts.js';
 import { allKept, bringBack, cloudReady } from './cloud.js';
 import { mailReady } from './mail.js';
 import { openMemory } from './memory.js';
+import {decodeUpload,decoderAvailable,command} from './video-decode.js';
+import {validatedAdvice} from './public/js/scan-advisor.js';
+const videoReady=await decoderAvailable();
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const MAX_BODY = 6 * 1024 * 1024;
-const PER_HOUR = { read: 20, fix: 30, chat: 60, scan: 20 };
+const PER_HOUR = { read: 20, fix: 30, chat: 60, scan: 20, video: 8 };
 const OPEN = new Set(['/login.html', '/style.css', '/js/login.js', '/img/login.jpg']); // all a visitor sees before signing in
 const DATA = process.env.DATA_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), 'data');
 await bringBack(DATA, ['users.json', 'memory.json']);
@@ -55,8 +58,8 @@ async function ask({ prompt, schema }, parts) {
       });
       text = await res.text();
     } catch (e) { throw signal.aborted ? late() : Object.assign(new Error('The AI service could not be reached.'), { status: 502 }); }
-    if (res.ok) try { return JSON.parse(extractText(JSON.parse(text))); } catch { throw Object.assign(new Error('The AI gave an answer that could not be read. Try again.'), { status: 502 }); }
-    console.error('Gemini error', model, res.status, text.slice(0, 500)); codes.push(res.status);
+    if (res.ok) try { const answer=JSON.parse(extractText(JSON.parse(text))); return answer; } catch { throw Object.assign(new Error('The AI gave an answer that could not be read. Try again.'), { status: 502 }); }
+    console.error('Gemini error', model, res.status); codes.push(res.status);
     if (![404, 429, 500, 502, 503, 504].includes(res.status)) break;
   }
   throw Object.assign(new Error(whyNot(codes)), { status: 502 });
@@ -102,7 +105,7 @@ export const server = http.createServer(async (req, res) => {
   try {
     const url = new URL(req.url, 'http://x');
     const token = /(?:^|;\s*)planwalk=([0-9a-f]{64})/.exec(req.headers.cookie ?? '')?.[1], me = accounts.who(token), ip = addressOf(req), api = url.pathname.startsWith('/api/') && url.pathname.slice(5), post = req.method === 'POST';
-    if (api === 'status') return json(200, { ai: Boolean(me && process.env.GEMINI_API_KEY), ...(me ? { settings: memory.settings } : {}), setup: accounts.needsSetup, user: me });
+    if (api === 'status') return json(200, { ai: Boolean(me && process.env.GEMINI_API_KEY), ...(me ? { settings: memory.settings,video:videoReady } : {}), setup: accounts.needsSetup, user: me });
     if (post && api === 'setup') return json(200, {}, await accounts.setup(ip, await body(req)));
     if (post && api === 'login') return json(200, {}, await accounts.signIn(ip, await body(req)));
     if (post && api === 'signup') return json(200, await accounts.signUp(ip, await body(req)));
@@ -119,6 +122,13 @@ export const server = http.createServer(async (req, res) => {
     if (post && api === 'memory/used') return json(200, memory.used(await body(req)));
     if (post && api === 'memory/remove') return json(200, memory.remove(me, await body(req)));
     if (post && api === 'settings') return json(200, memory.set(me, await body(req)));
+    if(post && api==='video/decode'){
+      if(!videoReady)return json(503,{error:'Server video processing is unavailable. Try on-device processing.'});
+      if(req.headers['x-planrise-video']!=='decode')return json(415,{error:'Choose a video in PlanRise.'});
+      if(!allowed('user:'+me.id,'video')||!allowed('ip:'+ip,'video'))return json(429,{error:'Too many video scans this hour.'});
+      const data=await decodeUpload(req,res,{format:url.searchParams.get('format')||'auto',time:Number(url.searchParams.get('time')||0)});
+      return json(200,data);
+    }
     if (post && (api === 'ai/fix' || api === 'ai/chat' || api === 'ai/scan')) {
       const task = api.slice(3), b = await body(req);
       if (!process.env.GEMINI_API_KEY) return json(503, { error: 'AI is not set up on this server.' });
@@ -145,13 +155,30 @@ export const server = http.createServer(async (req, res) => {
   } catch (e) {
     if (['ENOENT', 'EISDIR'].includes(e.code) || e instanceof URIError) return json(404, { error: 'Not found' });
     if (!e.status) console.error(e);
+    if(res.destroyed||res.headersSent)return;
     json(e.status ?? 500, { error: e.status ? e.message : e.name === 'TimeoutError' ? 'The AI took too long to answer.' : 'Something went wrong on the server.' });
   }
 });
+
+// Opt-in deployment verification uses a generated image, never a customer's
+// video, and the same Gemini request path/schema as authenticated scan advice.
+async function deploymentSmoke(){
+  console.log('PlanRise diagnostics: video decoder '+(videoReady?'PASS':'FAIL'));
+  if(!process.env.GEMINI_API_KEY){console.log('PlanRise diagnostics: Gemini key not configured');return;}
+  try{
+    const jpg=await command(process.env.FFMPEG_PATH||'ffmpeg',['-v','error','-nostdin','-f','lavfi','-i','color=c=beige:s=240x180:d=1','-vf','drawbox=x=35:y=35:w=75:h=80:color=blue:t=fill','-frames:v','1','-c:v','mjpeg','-threads','1','-f','image2pipe','pipe:1']);
+    const room={name:'Test room',type:'living',width:5,depth:4,height:2.7,tags:[],floor:'tile'};
+    const result=await ask(TASKS.scan,partsOf({text:JSON.stringify({request:'For this synthetic test image, set the floor finish to oak. Leave dimensions unchanged.',room,photos:true}),pictures:[{caption:'Synthetic test image; front wall',mimeType:'image/jpeg',data:jpg.toString('base64')}]}));
+    const updated=validatedAdvice(room,result.patch,{vision:true});
+    if(updated.floor!=='oak'||updated.width!==5||updated.depth!==4||typeof result.reply!=='string')throw Error('Unexpected structured response');
+    console.log('PlanRise diagnostics: live Gemini multimodal structured response PASS (oak finish validated)');
+  }catch(e){console.error('PlanRise diagnostics: live Gemini FAIL',e.status||'validation',e.message);}
+}
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const port = Number(process.env.PORT) || 5173;
   const url = process.env.RENDER_EXTERNAL_URL || `http://localhost:${port}`;
   process.on('SIGTERM', async () => { await Promise.race([allKept(), new Promise((ok) => setTimeout(ok, 10_000))]); process.exit(0); });
   server.listen(port, () => console.log(`PlanRise: ${url}${accounts.needsAdmin ? `\nThere is no administrator yet. Open this link to create one: ${url}/#setup=${accounts.setupCode}${process.env.ADMIN_EMAIL && mailReady() ? '\nOr sign up in the app with the ADMIN_EMAIL address.' : ''}` : ''}\nAI reading is ${process.env.GEMINI_API_KEY ? 'on' : 'off'}. Sign-up emails are ${mailReady() ? 'on' : 'off'}. Accounts are kept ${cloudReady() ? 'in the online store' : 'on this disk'}.`));
+  if(process.env.PLANRISE_SMOKE==='1')void deploymentSmoke();
 }

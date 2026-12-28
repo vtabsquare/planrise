@@ -24,8 +24,12 @@ test('scan advisor requires a user and respects AI image permissions',async()=>{
   const post=(path,data)=>fetch(url+path,{method:'POST',headers:{'content-type':'application/json',cookie},body:JSON.stringify(data)});
   try {
     assert.equal((await post('/api/ai/scan',{text:'Oak floors'})).status,401);
+    const video=()=>fetch(url+'/api/video/decode',{method:'POST',headers:{cookie,'content-type':'application/octet-stream','x-planrise-video':'decode'},body:Buffer.from('invalid-video')});
+    assert.equal((await video()).status,401);
     const setup=await post('/api/setup',{name:'test-admin',password:'test-admin-long-password',code:accounts.setupCode});
     assert.equal(setup.status,200);cookie=setup.headers.get('set-cookie').split(';')[0];
+    const status=await (await fetch(url+'/api/status',{headers:{cookie}})).json();
+    if(status.video){assert.equal((await video()).status,422);assert.equal((await post('/api/video/decode',{})).status,415);}
     const q=await post('/api/ai/scan',{text:'Oak floors'});assert.equal(q.status,200);
     assert.deepEqual((await q.json()).patch,{floor:'oak'});assert.equal(requests[0].store,false);
     assert.ok(requests[0].response_format.schema);

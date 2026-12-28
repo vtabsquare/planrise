@@ -28,7 +28,7 @@ export function createCapture(apply, capabilities=()=>({})) {
     movieURL=null;
   }
   function stop() {
-    token++; if(batch?.restore)batch.restore(); batch=null; capturing=false; waiting=false; auto=false;
+    token++; batch?.controller?.abort(); if(batch?.restore)batch.restore(); batch=null; capturing=false; waiting=false; auto=false;
     clearInterval(timer); window.removeEventListener('deviceorientation',motion);
     if (recorder?.state==='recording') recorder.stop();
     recorder=null;
@@ -63,8 +63,8 @@ export function createCapture(apply, capabilities=()=>({})) {
       ${btn('camera','Start rear camera',true)}${btn('file','Choose house video')}
       <input hidden type="file" id="sc-upload" accept="video/*,.mov,.mp4,.webm">
       ${file?btn('reuse','Continue with this video'):''}
-      <p>Use a separate guided clip per room or reuse a 360° clip at a new room position. Video analysis starts automatically. Playback depends on your browser. No microphone is requested.</p>
-      <p>Video and stills stay in this tab until cleared or reloaded. Only the resulting project is saved on this device. Record with permission.</p></div></div>
+      <p>Use a separate guided clip per room or reuse a 360° clip at a new room position. Choose reliable server processing or private on-device processing. No microphone is requested.</p>
+      <p>On-device analysis keeps video and stills in this tab. Reliable server analysis temporarily processes the uploaded clip and deletes it after extraction. Only the resulting project is saved on this device. Record with permission.</p></div></div>
       <p>Measure the inside width of each room. Check the estimated depth before building. This is a rectangular layout draft for visualisation.</p>
       <div class="sc-row">${rooms.map((q,i)=>'<button data-room="'+i+'" aria-pressed="'+(i===index)+'">'+escape(q.name)+' · '+count(q)+'/'+total(i)+'</button>').join('')}</div>
       <div class="sc-row">${count(r)?btn('review','Review room',true):''}${rooms.some(count)?btn('tour','View photos'):''}${rooms.length>1?btn('remove','Remove last room'):''}${btn('reset','Clear scan')}</div>`);
@@ -125,6 +125,8 @@ export function createCapture(apply, capabilities=()=>({})) {
   }
   async function source(live,automatic=false) {
     stop(); releaseMovie(); const ticket=token; waiting=true;
+    const serverOption=!live&&capabilities().video;
+    if(serverOption)automatic=false; // request explicit consent before uploading private footage
     slot=missing(r,index)??0;
     page(escape(r.name),`
       <div class="sc-work"><div class="sc-media">
@@ -134,7 +136,7 @@ export function createCapture(apply, capabilities=()=>({})) {
         <div class="sc-row">${btn('snap','Save view',true)}${btn('finish','Review room')}${btn('back','Sources')}</div>
         <p id="sc-how"></p>
       </div><div class="sc-control">
-        ${!live?`<div class="sc-row">${btn('analyse','Analyze video and build draft',true)}<select id="sc-kind" aria-label="Video format"><option value="auto">Auto detect format</option><option value="sphere">Stitched 360°</option><option value="phone">Guided phone turns</option></select></div><p id="sc-reading" aria-live="polite"></p>`:''}
+        ${!live?`<div class="sc-row">${serverOption?btn('serverAnalyze','Process video on server',true):''}${btn('analyse',serverOption?'Analyze on this device':'Analyze video and build draft',!serverOption)}<select id="sc-kind" aria-label="Video format"><option value="auto">Auto detect format</option><option value="sphere">Stitched 360°</option><option value="phone">Guided phone turns</option></select></div><p id="sc-reading" aria-live="polite">${serverOption?'Recommended: server processing extracts frames even if browser playback fails. The clip is temporarily uploaded to PlanRise and deleted after analysis (up to 64 MiB, 3 minutes per room). Choose on-device for private footage.':''}</p>`:''}
         <div id="sc-shots"></div>
         ${live?`<div class="sc-row">${btn('zero','Set front 0°')}<label><input type="checkbox" id="sc-auto"> Auto-save on target</label></div>
         <p>Face the first wall to set the reference. If motion access is unavailable, select and save each angle manually. Repeat after a camera restart.</p>
@@ -151,14 +153,14 @@ export function createCapture(apply, capabilities=()=>({})) {
     grid(); $('snap').disabled=true;
     const ready=()=>{
       if(ticket!==token||!video||video.readyState<2||video.seeking)return;
-      waiting=false;$('snap').disabled=false;
+      waiting=false;if(!batch)$('snap').disabled=false;
       if(automatic&&!live){
         // loadeddata may fire while the browser is still completing its initial seek.
         setTimeout(()=>{if(ticket===token&&automatic&&video?.readyState>=2&&!video.seeking){automatic=false;autoRead();}},80);
       }
     };
     video.onloadeddata=video.oncanplay=ready;
-    video.onerror=()=>{ if(ticket===token){start();warn('Could not decode this video. Try an H.264 MP4 or the rear camera.');} };
+    video.onerror=()=>{ if(ticket===token){waiting=false;if(serverOption){warn('Browser playback is unavailable. Use Process video on server.');}else{start();warn('Could not decode this video. Try an H.264 MP4 or the rear camera.');}} };
     try {
       if(live) {
         const sensor=window.DeviceOrientationEvent;
@@ -191,8 +193,8 @@ export function createCapture(apply, capabilities=()=>({})) {
         angle.closest('details').ontoggle=preview;
         v.onseeked=()=>{ready();preview();};v.onpause=preview;
         click('from',()=>{$('in').value=v.currentTime.toFixed(3);});click('to',()=>{$('out').value=v.currentTime.toFixed(3);});
-        click('sweep',()=>extract(false));click('sphere',()=>extract(true));click('cancel',()=>{if(batch)batch.cancelled=true;});
-        click('analyse',()=>autoRead());
+        click('sweep',()=>extract(false));click('sphere',()=>extract(true));click('cancel',()=>{if(batch){batch.cancelled=true;batch.controller?.abort();}});
+        click('analyse',()=>autoRead());if(serverOption)click('serverAnalyze',()=>autoRead(true));
       }
     }catch(e){ if(ticket===token){start();warn('Camera unavailable. Check browser permission or choose a video.');} }
   }
@@ -214,8 +216,8 @@ export function createCapture(apply, capabilities=()=>({})) {
     }catch{warn('Clip recording is unavailable. You can still save individual views.');}
   }
   function read(i,sphere=null) {
-    if(!video?.videoWidth||video.readyState<2||video.seeking) throw Error('Wait for a clear frame to load.');
-    const k= Math.min(1,640/Math.max(video.videoWidth,video.videoHeight));
+    if(!sphere&&(!video?.videoWidth||video.readyState<2||video.seeking)) throw Error('Wait for a clear frame to load.');
+    const k= Math.min(1,640/Math.max(video?.videoWidth||1,video?.videoHeight||1));
     const c=sphere?makeCanvas(432,324):makeCanvas(Math.round(video.videoWidth*k),Math.round(video.videoHeight*k));
     const ctx=c.getContext('2d',{willReadFrequently:true});
     if(sphere) {
@@ -230,7 +232,7 @@ export function createCapture(apply, capabilities=()=>({})) {
     const p=currentPose(), a=aim(p,zero,i);
     if(a && !a.ready) result.warning='Off target';
     return {...result,src:c.toDataURL('image/jpeg',.81),pitch:a?.ready?p.pitch:pitchOf(i),fov:sphere?72:null,
-      origin:sphere?'Spherical':a?.ready?'Sensor':'Manual',time:stream?null:video.currentTime,fileId:stream?null:fileId};
+      origin:sphere?'Spherical':a?.ready?'Sensor':'Manual',time:stream?null:video?.currentTime??0,fileId:stream?null:fileId};
   }
   function saveFrame(automatic) {
     if(batch||capturing)return;
@@ -378,19 +380,40 @@ export function createCapture(apply, capabilities=()=>({})) {
     const img=new Image();img.src=q.src;await img.decode();
     const c=makeCanvas(img.width,img.height).getContext('2d',{willReadFrequently:true});c.drawImage(img,0,0);return c.getImageData(0,0,img.width,img.height);
   }
-  async function autoRead(){
-    if(batch||!video||video.readyState<2)return warn('Wait for the video to load.');
+  async function autoRead(onServer=false){
+    if(batch||!video||(!onServer&&video.readyState<2))return warn('Wait for the video to load.');
+    if(onServer&&(!file||file.size>64*1024*1024))return warn('Choose a video up to 64 MiB for server processing, or analyze on this device.');
     const v=video, mode=$('kind').value, spherical=mode==='sphere'||(mode==='auto'&&Math.abs(v.videoWidth/v.videoHeight-2)<.06);
-    if(spherical&&Math.abs(v.videoWidth/v.videoHeight-2)>.06)return warn('A stitched panorama must have a 2:1 frame. Choose guided phone footage.');
-    const prior={...r,tags:r.tags.slice()},old=r.shots,current=r,job=batch={restore:()=>Object.assign(current,prior)};
+    if(!onServer&&spherical&&Math.abs(v.videoWidth/v.videoHeight-2)>.06)return warn('A stitched panorama must have a 2:1 frame. Choose guided phone footage.');
+    const prior={...r,tags:r.tags.slice()},old=r.shots,current=r,job=batch={restore:()=>Object.assign(current,prior),controller:new AbortController()};
     const alive=()=>batch===job&&!job.cancelled&&r===current;
     const update=t=>{if(alive()){$('reading').textContent=t;$('status').textContent=t;$('progress').textContent=t;}};
-    v.pause();v.controls=false;$('cancel').hidden=false;$('snap').disabled=true;$('finish').disabled=true;$('analyse').disabled=true;warn('');
+    v.pause();v.controls=false;$('cancel').hidden=false;$('snap').disabled=true;$('finish').disabled=true;$('analyse').disabled=true;if($('serverAnalyze'))$('serverAnalyze').disabled=true;warn('');
     // Temporarily sample into a fresh buffer. Preserve the previous scan if cancelled.
     r.shots=[];r.pano=null;
     let pano=null;
     try {
-      if(spherical){
+      if(onServer){
+        update('Uploading and decoding video securely…');
+        const req=await fetch('api/video/decode?format='+encodeURIComponent(mode)+'&time='+encodeURIComponent(v.currentTime||0),{
+          method:'POST',headers:{'Content-Type':'application/octet-stream','X-PlanRise-Video':'decode'},body:file,signal:job.controller.signal
+        });
+        const result=await req.json().catch(()=>({}));if(!req.ok)throw Error(result.error||'Server decoding failed. Try on-device processing.');
+        if(!alive())return;
+        r.decoder='Server';
+        if(result.mode==='panorama'){
+          update('Projecting all 26 panorama views…');
+          pano=await pixelsOfShot({src:result.panorama});pano.heading=+$('heading').value;
+          r.pano={src:result.panorama,heading:pano.heading};
+          for(let i=0;i<26;i++){if(!alive())return;r.shots[i]=read(i,pano);if(i%4===0)await nextFrame();}
+        }else{
+          r.passes=result.passes||[];
+          for(const q of result.frames||[])if(Number.isInteger(q.slot)&&q.slot>=0&&q.slot<26)r.shots[q.slot]={...q,fileId};
+          if(!count(r))throw Error('No usable images were decoded.');
+        }
+        r.mode=result.mode;
+      }else if(spherical){
+        r.decoder='On device';
         update('Projecting the panorama into 26 views…');
         await seek(v,Math.min(v.currentTime,Math.max(0,v.duration-.05)));
         if(!alive())return;
@@ -408,6 +431,7 @@ export function createCapture(apply, capabilities=()=>({})) {
       }else{
         if(!Number.isFinite(v.duration)||v.duration<1)throw Error('Use a seekable clip at least one second long.');
         update('Finding complete turns and distinct views…');
+        r.decoder='On device';
         const length=v.duration, step=Math.max(1/3,length/132);
         const samples=await scanFrames(v,length,step,alive,update);
         if(!alive())return;
@@ -454,11 +478,11 @@ export function createCapture(apply, capabilities=()=>({})) {
       if(!alive())return;
       batch=null;review();
     }catch(e){
-      if(batch===job){job.restore();warn(e.message||'The video could not be analyzed. Try a shorter clip.');}
+      if(batch===job&&!job.cancelled){job.restore();warn(e.message||'The video could not be analyzed. Try a shorter clip.');}
     }finally{
       if(batch===job){
         if(job.cancelled){job.restore();warn('Analysis cancelled. Previous views retained.');}
-        batch=null;v.controls=true;$('cancel').hidden=true;$('analyse').disabled=false;$('snap').disabled=false;$('finish').disabled=false;$('reading').textContent='Analysis stopped. You can try again or review saved views.';$('status').textContent='';slot=missing(r,index)??0;grid();
+        batch=null;v.controls=true;$('cancel').hidden=true;$('analyse').disabled=false;if($('serverAnalyze'))$('serverAnalyze').disabled=false;$('snap').disabled=false;$('finish').disabled=false;$('reading').textContent='Analysis stopped. You can try again or review saved views.';$('status').textContent='';slot=missing(r,index)??0;grid();
       }
     }
   }
@@ -527,7 +551,7 @@ export function createCapture(apply, capabilities=()=>({})) {
 
     page('Your video reconstruction',`
       <section class="sc-result">
-        <div class="sc-result-head"><div><small>ROOM ${index+1} · ${r.mode==='panorama'?'360° PANORAMA':r.mode==='guided'?'GUIDED VIDEO':r.mode==='unaligned'?'UNALIGNED VIDEO':'CAPTURE DRAFT'}</small><h3>${escape(r.name)}</h3><p id="sc-summary"></p></div><span class="sc-draft">Editable draft</span></div>
+        <div class="sc-result-head"><div><small>ROOM ${index+1} · ${r.decoder?escape(r.decoder.toUpperCase())+' · ':''}${r.mode==='panorama'?'360° PANORAMA':r.mode==='guided'?'GUIDED VIDEO':r.mode==='unaligned'?'UNALIGNED VIDEO':'CAPTURE DRAFT'}</small><h3>${escape(r.name)}</h3><p id="sc-summary"></p></div><span class="sc-draft">Editable draft</span></div>
         <div id="sc-layout"></div>
         <div class="sc-output"><button id="sc-plan" type="button"><b>2D Floor plan</b><small>Inspect and edit walls</small></button><button id="sc-orbit" type="button" class="primary"><b>3D View</b><small>Explore the model</small></button><button id="sc-walk" type="button"><b>Walkthrough</b><small>Walk inside the room</small></button></div>
         <p id="sc-problem" role="alert"></p>
@@ -535,9 +559,9 @@ export function createCapture(apply, capabilities=()=>({})) {
       </section>
       <section class="sc-assist"><div><h3>Architect assistant</h3><p>Describe what the result should be. The assistant updates the editable draft and validates its geometry.</p></div>
         <textarea id="sc-prompt" rows="3" maxlength="1000" placeholder="Living room 5 x 4 m, ceiling 2.7 m. Add a window on the front wall and a door on the back wall."></textarea>
-        <div class="sc-row">${btn('promptGo','Apply instructions',true)}${capabilities().fix&&count(r)?btn('vision','Review photos with AI'):''}</div>
+        <div class="sc-row">${btn('promptGo','Apply instructions',true)}${capabilities().on?btn('cloudPrompt','Ask AI Architect'):''}${capabilities().fix&&count(r)?btn('vision','Review photos with AI'):''}</div>
         <p id="sc-advice" role="status"></p>
-        ${capabilities().fix?' <p>Photo review sends up to four labelled stills to the configured AI provider only when requested. The video stays on your device.</p>':'<p>Built-in instructions work without a connected AI service. Enable configured AI photo review in the admin settings for image-assisted suggestions.</p>'}
+        ${capabilities().fix?' <p>Ask AI Architect sends text and the draft to Gemini. Photo review sends up to four labelled stills only when requested. The original clip is never sent to Gemini.</p>':'<p>Built-in instructions work without a connected AI service. Enable configured AI photo review in the admin settings for image-assisted suggestions.</p>'}
       </section>
       <div class="sc-row"><strong>${count(r)} / ${total(index)} saved · ${alerts} flagged</strong>${btn('more','Capture / retake')}${btn('photos','Review photos')}</div>
       ${absent.length?'<details><summary>Missing views ('+absent.length+')</summary>'+absent.map(label).join(' · ')+'</details>':''}
@@ -635,16 +659,16 @@ export function createCapture(apply, capabilities=()=>({})) {
     }
     $('wall').onchange=wall;wall();tags();refresh(true);
     let advising=false;
-    async function advise(vision=false){
+    async function advise(vision=false,remote=false){
       if(advising)return;
       const instruction=$('prompt').value.trim(), selected=r, state=token;
       if(!instruction&&!vision){$('advice').textContent='Enter a request, for example “living room 5 x 4 m”.';return;}
-      advising=true;$('promptGo').disabled=true;if($('vision'))$('vision').disabled=true;
+      advising=true;$('promptGo').disabled=true;if($('cloudPrompt'))$('cloudPrompt').disabled=true;if($('vision'))$('vision').disabled=true;
       $('advice').textContent=vision?'Analyzing the labelled photos…':'Applying your instructions…';
       try{
         const local=localAdvice(instruction,selected);
         let patch=local.patch,reply=local.reply;
-        if(vision || (capabilities().on && !Object.keys(patch).length)){
+        if(vision || remote || (capabilities().on && !Object.keys(patch).length)){
           const pictures=vision?[0,2,4,6].filter(i=>selected.shots[i]).map(i=>({caption:label(i),mimeType:'image/jpeg',data:selected.shots[i].src.split(',')[1]})):[];
           const response=await fetch('api/ai/scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:JSON.stringify({request:instruction||'Identify visible room type and openings',room:{name:selected.name,type:selected.type,width:selected.width,depth:selected.depth,height:selected.height,tags:selected.tags},photos:vision}),pictures})});
           const result=await response.json().catch(()=>({}));if(!response.ok)throw Error(result.error||'AI review is unavailable.');
@@ -659,9 +683,9 @@ export function createCapture(apply, capabilities=()=>({})) {
         const draft=rooms.map((x,i)=>i===index?next:x);buildProject(draft);
         Object.assign(selected,next);review();$('advice').textContent=reply;$('prompt').value=instruction;
       }catch(e){if(token===state&&$('advice'))$('advice').textContent=e.message+' You can still enter dimensions or use the built-in instructions.';}
-      finally{advising=false;if(token===state&&$('promptGo')){$('promptGo').disabled=false;if($('vision'))$('vision').disabled=false;}}
+      finally{advising=false;if(token===state&&$('promptGo')){$('promptGo').disabled=false;if($('cloudPrompt'))$('cloudPrompt').disabled=false;if($('vision'))$('vision').disabled=false;}}
     }
-    click('promptGo',()=>advise(false));if($('vision'))click('vision',()=>advise(true));
+    click('promptGo',()=>advise(false));if($('cloudPrompt'))click('cloudPrompt',()=>advise(false,true));if($('vision'))click('vision',()=>advise(true));
     for(const id of ['add','plan','orbit','walk'])click(id,async()=>{
       try {
         if(!r.name.trim())throw Error('Name this room.');
