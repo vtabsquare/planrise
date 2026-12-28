@@ -401,6 +401,18 @@ export function createScene(canvas) {
   function lift(v) { rising = v; const e = 1 - (1 - v) ** 3; home.scale.y = Math.max(0.01, e); showFloors(); }
   function settle() { if (home && rising < 1) lift(1); }
   function goTo(f, room) { if (mode !== 'walk') setMode('walk'); tour = null; target.visible = false; const p = viewpoint(levels[f], room); pos.set(p.x, levels[f].y, p.z); eye.copy(pos); yaw = Math.atan2(p.x - p.tx, p.z - p.tz); pitch = -0.16; }
+  // Start an imported scan at a clear walkable point with a clear forward path.
+  function goInside(f, room) {
+    if (mode !== 'walk') setMode('walk'); tour = null; target.visible = false;
+    const p = standIn(levels[f], room); pos.set(p.x, p.y, p.z); eye.copy(pos);
+    let best = [bestYaw(p.x, p.z, f), -1];
+    for(let i=0;i<32;i++) {
+      const a=i*Math.PI/16; let d=0;
+      while(d<8 && walker.stand(p.x-Math.sin(a)*(d+.1),p.z-Math.cos(a)*(d+.1),p.y))d+=.1;
+      if(d>best[1])best=[a,d];
+    }
+    yaw=best[0];pitch=-.08;
+  }
   // Stand at the edge of the room, looking across it.
   function viewpoint(L, room) {
     const f = L.index, tx = room.x + L.off.x, tz = room.z + L.off.z; let best = null; // the widest part of the room
@@ -588,7 +600,7 @@ export function createScene(canvas) {
       const at = keep && home ? { p: pos.clone(), yaw, pitch } : null; build(floors, pieces); setLabels(); showFloors();
       if (at && mode === 'walk') { pos.copy(at.p); eye.copy(pos); yaw = at.yaw; pitch = at.pitch; }
     },
-    setMode, setLook, highlight, frameHome, rise() { lift(0); idle = 0.25; }, goTo, walkTo, climb, ways, playTour, stopTour,
+    setMode, setLook, highlight, frameHome, rise() { lift(0); idle = 0.25; }, goTo, goInside, walkTo, climb, ways, playTour, stopTour,
     setView(f) { viewed = f; if (home) { highlight(null); showFloors(); } }, setRoof(v) { withRoof = v; if (home) { roofs(); showFloors(); } },
     toFloor(f) { const r = levels[f].rooms.filter(bigEnough).sort((a, b) => b.area - a.area)[0] ?? levels[f].rooms[0]; if (r) goTo(f, r); },
     set onPick(fn) { onPick = fn; }, set onMove(fn) { onMove = fn; }, set onSpot(fn) { onSpot = fn; }, set placing(v) { placing = v; }, set grip(v) { picked = v; }, // grip: the piece that may be dragged

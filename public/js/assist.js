@@ -82,20 +82,20 @@ export async function improve({ plan, image, missing, ai, pixelsOf, signal, plac
 // ---- Chat ----
 const HELP = 'Try “make the kitchen bigger”, “add a bathroom beside bedroom 2”, “put a desk in bedroom 1”, or “create a 3-bedroom house, 30 x 40 feet, two floors, with parking”.';
 // Answers one message. Returns { text, changes?, plan?, home? }; the caller applies them.
-export async function answer(message, { plan, pieces, ground, ai, history, floor, floors }) {
-  const simple = understand(message); let reply = '', actions = null, brief = null, problem = '';
+export async function answer(message, { plan, pieces, ground, ai, history, floor, floors, capture=false }) {
+  const simple = understand(message); const newHome=/\b(?:create|design|build|generate|draw)\b.*\b(?:new|another|separate)\b.*\b(?:home|house|plan|villa|apartment)\b/i.test(message); let reply = '', actions = null, brief = null, problem = '';
   if (simple?.actions) actions = simple.actions;
   else if (ai) try {
-    const frame = metreFrame(plan), text = `Open home, ${floor}${floors > 1 ? ` (one of ${floors} floors; changes apply to this one)` : ''}. Plan data in metres (walls [id,x1,y1,x2,y2], openings [id,type,x,y,width], furniture [id,kind,x,y]):\n${JSON.stringify(describe(plan, pieces, frame, 2))}\n\nConversation so far:\n${history.slice(-6).map((h) => `${h.me ? 'User' : 'You'}: ${h.text.slice(0, 500)}`).join('\n') || '(none)'}\n\nUser: ${message.slice(0, 1000)}`;
-    const r = await send('api/ai/chat', { text }); reply = typeof r.reply === 'string' ? r.reply.slice(0, 600) : ''; if (r.home?.floors?.length) brief = r.home; else if (r.changes?.length) actions = placeIn(r.changes, frame);
+    const frame = metreFrame(plan), text = `${capture&&!newHome?'This is a captured room, preserve the observed layout. Modify this existing plan unless the user explicitly requests a separate new home. Do not invent unseen rooms or measurements. ':''}Open home, ${floor}${floors > 1 ? ` (one of ${floors} floors; changes apply to this one)` : ''}. Plan data in metres (walls [id,x1,y1,x2,y2], openings [id,type,x,y,width], furniture [id,kind,x,y]):\n${JSON.stringify(describe(plan, pieces, frame, 2))}\n\nConversation so far:\n${history.slice(-6).map((h) => `${h.me ? 'User' : 'You'}: ${h.text.slice(0, 500)}`).join('\n') || '(none)'}\n\nUser: ${message.slice(0, 1000)}`;
+    const r = await send('api/ai/chat', { text }); reply = typeof r.reply === 'string' ? r.reply.slice(0, 600) : ''; if (r.home?.floors?.length && (!capture||newHome)) brief = r.home; else if (r.changes?.length) actions = placeIn(r.changes, frame);
   } catch (e) { problem = e.message; }
-  if (!actions && !brief && simple?.brief) brief = simple.brief;
+  if (!actions && !brief && simple?.brief && (!capture||newHome)) brief = simple.brief;
   if (brief) try { const { plans, note } = layOut(brief), size = outside(plans[0]), rooms = plans.flatMap((p) => layoutOf(p).rooms); const some = (list, one) => `${list.length} ${one}${list.length === 1 ? '' : 's'}`; return { byDevice: Boolean(problem), home: { plans, names: floorNames(plans.length) }, text: `Here is a new home of ${size}${plans.length > 1 ? ` with ${plans.length} floors` : ''}: ${some(rooms.filter((r) => r.type === 'bedroom'), 'bedroom')}, ${some(rooms.filter((r) => r.type === 'bathroom'), 'bathroom')} and ${some(rooms.filter((r) => !['bedroom', 'bathroom', 'hallway'].includes(r.type)), 'other room')}.${note ? ` ${note}` : ''}${problem ? ' The AI could not be reached, so this was made on this device from your words.' : ''}` }; } catch (e) { if (!(e instanceof NoRoom)) throw e; return { text: e.message }; }
   if (actions) {
     if (!plan.walls.length) return { text: 'There is no home open yet. Import a plan, or ask me to create a house.' };
     const r = await run(plan, actions, { ground, pause: breathe }), bad = r.refused.map((q) => q.why); if (!r.done.length) return { text: [...new Set(bad)].join(' ') || 'I could not make that change.' };
     return { text: bad.length ? `Done, except: ${[...new Set(bad)].join(' ')}` : 'Done.', changes: r.done, plan: r.plan };
   }
-  return { text: reply || (problem ? `The AI could not answer. ${problem} Simple requests still work. ${HELP}` : `I did not understand that. ${HELP}`) };
+  return { text: reply || (capture&&!newHome&&!actions?'I can refine the captured design with requests such as “make the living room bigger by 10%”, “put a sofa in the living room”, or “use oak flooring in the living room”. For exact dimensions and detected openings, choose Refine scan. '+(problem||''):problem ? `The AI could not answer. ${problem} Simple requests still work. ${HELP}` : `I did not understand that. ${HELP}`) };
 }
 const outside = (p) => { const g = toMetres(p); return `${(g.width - 2 + 0.15).toFixed(1)} by ${(g.depth - 2 + 0.15).toFixed(1)} m`; };

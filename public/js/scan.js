@@ -129,7 +129,7 @@ export function buildProject(rooms) {
   const X = x => round((x-ox)*50), Y = y => round((y-oy)*50);
   for (let f=0; f<=Math.max(...boxes.map(b=>b.floor)); f++) {
     const plan = emptyPlan(), lines = new Map(), openings = [];
-    plan.scaleSet = true;
+    plan.scaleSet = rooms.filter((_,i)=>boxes[i].floor===f).every(r=>r.estimated!==true||r.checked===true);
     if (f) plan.align = {x:X(0),y:Y(0),bx:X(0),by:Y(0)};
     const key = (vertical, at) => vertical+'_'+round(at);
     let first = true;
@@ -137,7 +137,7 @@ export function buildProject(rooms) {
       if (floor!==f) return;
       const r=rooms[i];
       if (first) { plan.wallHeight=r.height; first=false; }
-      plan.rooms.push({ id:newId('r'), x:X(x+w/2), y:Y(y+h/2), type:Object.hasOwn(ROOM_TYPES,r.type)?r.type:'other', name:r.name.replace(/[<>]/g,'').slice(0,40) });
+      plan.rooms.push({ id:newId('r'), x:X(x+w/2), y:Y(y+h/2), type:Object.hasOwn(ROOM_TYPES,r.type)?r.type:'other', name:r.name.replace(/[<>]/g,'').slice(0,40), ...(r.floor?{floor:r.floor}:{}), ...(r.wall?{wall:r.wall}:{}) });
       if (link) openings.push(link);
       for (let side=0;side<4;side++) {
         const vertical=side%2, at=[y,x+w,y+h,x][side], lo=vertical?y:x, hi=lo+(vertical?h:w), k=key(vertical,at);
@@ -156,12 +156,12 @@ export function buildProject(rooms) {
       for (const {vertical,at,lo,hi} of runs) {
         const wall={id:newId('w'),x1:X(vertical?at:lo),y1:Y(vertical?lo:at),x2:X(vertical?at:hi),y2:Y(vertical?hi:at),t:7};
         plan.walls.push(wall);
-        for (const o of openings.filter(o=>key(o.vertical,o.at)===k && o.lo>=lo-.001 && o.hi<=hi+.001)) {
+        for (const o of openings.filter(o=>key(o.vertical,o.at)===k && o.lo>=lo-.001 && o.hi<=hi+.001).sort((a,b)=>Number(!!a.suggested)-Number(!!b.suggested))) {
           const size=Math.min(o.size,o.hi-o.lo-.2);
           const pos=clamp(o.lo+o.fraction*(o.hi-o.lo),o.lo+.1+size/2,o.hi-.1-size/2)-lo;
           const other=plan.openings.find(t=>t.wall===wall.id && Math.abs(t.pos/50-pos)<(t.width/50+size)/2+.03);
           if (other) {
-            if (other.type===o.type && Math.abs(other.pos/50-pos)<.2) continue;
+            if (o.suggested || (other.type===o.type && Math.abs(other.pos/50-pos)<.2)) continue;
             throw Error('Two openings overlap. Remove the duplicate or change the room offset.');
           }
           plan.openings.push({ id:newId('o'),wall:wall.id,type:o.type,pos:pos*50,width:size*50,...(o.type==='door'?{hinge:0,side:1}:{}) });
@@ -170,5 +170,8 @@ export function buildProject(rooms) {
     }
     floors.push({name:'Floor '+(f+1),plan,image:null});
   }
-  return {name:'Captured home',floors};
+  return {name:'Captured home',floors,scan:{
+    rooms:rooms.map((r,i)=>({name:r.name,views:r.shots?.filter(Boolean).length??0,expected:i?28:26,
+      measured:r.checked===true,mode:r.mode||'guided'}))
+  }};
 }

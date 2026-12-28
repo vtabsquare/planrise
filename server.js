@@ -10,7 +10,7 @@ import { openMemory } from './memory.js';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const MAX_BODY = 6 * 1024 * 1024;
-const PER_HOUR = { read: 20, fix: 30, chat: 60 };
+const PER_HOUR = { read: 20, fix: 30, chat: 60, scan: 20 };
 const OPEN = new Set(['/login.html', '/style.css', '/js/login.js', '/img/login.jpg']); // all a visitor sees before signing in
 const DATA = process.env.DATA_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), 'data');
 await bringBack(DATA, ['users.json', 'memory.json']);
@@ -119,7 +119,7 @@ export const server = http.createServer(async (req, res) => {
     if (post && api === 'memory/used') return json(200, memory.used(await body(req)));
     if (post && api === 'memory/remove') return json(200, memory.remove(me, await body(req)));
     if (post && api === 'settings') return json(200, memory.set(me, await body(req)));
-    if (post && (api === 'ai/fix' || api === 'ai/chat')) {
+    if (post && (api === 'ai/fix' || api === 'ai/chat' || api === 'ai/scan')) {
       const task = api.slice(3), b = await body(req);
       if (!process.env.GEMINI_API_KEY) return json(503, { error: 'AI is not set up on this server.' });
       if (!memory.settings.autoFix && (task === 'fix' || b.pictures?.length)) return json(403, { error: 'An administrator has turned off sending plans to the AI.' });

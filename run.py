@@ -23,7 +23,7 @@ from memory import Memory
 HERE = Path(__file__).resolve().parent
 PUBLIC = HERE / "public"
 MAX_BODY = 6 * 1024 * 1024
-PER_HOUR = {"read": 20, "fix": 30, "chat": 60}
+PER_HOUR = {"read": 20, "fix": 30, "chat": 60, "scan": 20}
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 # Set here because Windows can report the wrong type for .js, which stops the page loading.
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
@@ -227,7 +227,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, memory.remove(me, self.body()))
         if path == "/api/settings":
             return self.send_json(200, memory.set(me, self.body()))
-        if path in ("/api/ai/fix", "/api/ai/chat"):
+        if path in ("/api/ai/fix", "/api/ai/chat", "/api/ai/scan"):
             task, data = path[8:], self.body()
             if not os.environ.get("GEMINI_API_KEY"):
                 raise Problem(503, "AI is not set up on this server.")

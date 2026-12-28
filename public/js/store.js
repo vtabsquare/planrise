@@ -6,7 +6,7 @@ import { PIECES } from './furnish.js';
 export const LOOK = { floor: 'oak', all: false, wall: '#f1ece2', light: 75 };
 const pictures = new WeakMap();
 const picture = (c) => { if (!c) return null; if (!pictures.has(c)) pictures.set(c, c.toDataURL('image/jpeg', 0.85)); return pictures.get(c); };
-export const pack = (p) => JSON.stringify({ app: 'plan-walk', version: 2, name: p.name, look: p.look, roof: p.roof, cost: p.cost, floors: p.floors.map((f) => ({ name: f.name, plan: f.plan, image: picture(f.image) })) });
+export const pack = (p) => JSON.stringify({ app: 'plan-walk', version: 2, name: p.name, look: p.look, roof: p.roof, cost: p.cost, scan:p.scan, floors: p.floors.map((f) => ({ name: f.name, plan: f.plan, image: picture(f.image) })) });
 
 // Checks everything in a file before it is used. Files from the first version hold a single floor.
 export async function unpack(text, toCanvas) {
@@ -24,7 +24,7 @@ export async function unpack(text, toCanvas) {
     p.wallHeight = p.wallHeight >= 2.3 && p.wallHeight <= 6 ? p.wallHeight : HEIGHTS.wall; delete p.look; delete p.name;
     floors.push({ name: String(f.name || `Floor ${i + 1}`).slice(0, 30), plan: { ...emptyPlan(), ...p }, image: /^data:image\/jpeg;/.test(f.image) ? await toCanvas(await (await fetch(f.image)).blob()) : null });
   }
-  return { name: typeof name === 'string' ? name.slice(0, 60) : '', roof: d.roof === true, ...(d.cost ? { cost: costOf(d.cost) } : {}), floors, look: { floor: FLOORINGS[look.floor] ? look.floor : LOOK.floor, all: look.all === true, wall: hex(look.wall) ?? LOOK.wall, light: look.light >= 10 && look.light <= 100 ? Number(look.light) : LOOK.light } };
+  return { name: typeof name === 'string' ? name.slice(0, 60) : '', roof: d.roof === true, ...(d.cost ? { cost: costOf(d.cost) } : {}), ...(Array.isArray(d.scan?.rooms)?{scan:{rooms:d.scan.rooms.slice(0,100).map(r=>({name:String(r?.name||'Room').slice(0,40),views:Math.max(0,Math.min(28,Number(r?.views)||0)),expected:r?.expected===28?28:26,mode:['panorama','guided','partial','unaligned'].includes(r?.mode)?r.mode:'guided',measured:r?.measured===true}))}}:{}), floors, look: { floor: FLOORINGS[look.floor] ? look.floor : LOOK.floor, all: look.all === true, wall: hex(look.wall) ?? LOOK.wall, light: look.light >= 10 && look.light <= 100 ? Number(look.light) : LOOK.light } };
 }
 
 const open = () => new Promise((ok, no) => { const r = indexedDB.open('planrise', 1); r.onupgradeneeded = () => r.result.createObjectStore('projects'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });

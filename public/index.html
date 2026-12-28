@@ -74,6 +74,7 @@
   <small id="saved" role="status"></small>
   <span class="history"><button class="plain" id="undo" aria-label="Undo" title="Undo (Ctrl+Z)" disabled><svg aria-hidden="true"><use href="#i-undo"/></svg></button><button class="plain" id="redo" aria-label="Redo" title="Redo (Ctrl+Y)" disabled><svg aria-hidden="true"><use href="#i-redo"/></svg></button></span>
   <button id="openChat" aria-expanded="false" aria-controls="chat"><svg aria-hidden="true"><use href="#i-spark"/></svg><span>Assistant</span></button>
+  <button id="refineCapture" hidden><svg aria-hidden="true"><use href="#i-orbit"/></svg><span>Refine scan</span></button>
   <button id="openImport" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#i-upload"/></svg><span>Import plan</span></button>
   <button class="primary" id="openExport" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#i-save"/></svg><span>Export</span></button>
   <button class="avatar" id="openAccount" aria-haspopup="true" aria-expanded="false" hidden></button>
@@ -114,7 +115,7 @@
     <button id="homeCapture"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 12 6 8h5l2-3h6l2 3h6l2 4v12H3z"/><circle cx="16" cy="16" r="5"/></svg><span><strong>Scan a home in 360°</strong><small>Guided camera or house video</small></span><span aria-hidden="true">→</span></button>
     <div class="ways">
       <div class="way">
-        <label class="drop" id="homeDrop"><input type="file" id="homeFile" accept="image/png,image/jpeg,image/webp,image/avif,image/svg+xml"><svg aria-hidden="true"><use href="#i-upload"/></svg><strong>Upload a floor plan</strong><span>Choose a picture or drop it here</span><span>PNG, JPG, WebP, AVIF or SVG</span></label>
+        <label class="drop" id="homeDrop"><input type="file" id="homeFile" accept="image/png,image/jpeg,image/webp,image/avif,image/svg+xml,video/*,.mp4,.mov,.webm"><svg aria-hidden="true"><use href="#i-upload"/></svg><strong>Upload a floor plan or house video</strong><span>Choose a file or drop it here</span><span>PNG, JPG, SVG, MP4, MOV or WebM</span></label>
         <label class="check" id="homeAiRow" hidden><input type="checkbox" id="homeAi"> <span>Let AI fix what is missed. If a plan scores under 85%, its picture is sent to Google, which may use it to improve its products. Turn this off for confidential plans.</span></label>
         <p class="note" id="homePrivacy">Your plan is read on this device and is not uploaded.</p>
       </div>
@@ -195,7 +196,7 @@
   <button class="primary" id="costSave">Save this rate</button><p class="note" id="costSaved" role="status"></p>
 </dialog>
 <dialog id="importDialog"><header><h2>Import a floor plan</h2><button class="plain" data-close aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button></header>
-  <label class="drop" id="drop"><input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/avif,image/svg+xml"><svg aria-hidden="true"><use href="#i-upload"/></svg><strong>Choose a floor plan or drop it here</strong><span>PNG, JPG, WebP, AVIF or SVG</span></label>
+  <label class="drop" id="drop"><input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/avif,image/svg+xml,video/*,.mp4,.mov,.webm"><svg aria-hidden="true"><use href="#i-upload"/></svg><strong>Choose a floor plan or drop it here</strong><span>PNG, JPG, WebP, AVIF or SVG</span></label>
   <p id="startError" class="error" role="alert"></p>
   <label class="check" id="aiRow" hidden><input type="checkbox" id="useAi"> <span>Let AI fix what is missed. If a plan scores under 85%, its picture is sent to Google, which may use it to improve its products. Turn this off for confidential plans.</span></label>
   <p class="note" id="privacy">Your plan is read on this device and is not uploaded.</p>
@@ -211,7 +212,7 @@
   <p class="note">Your work is saved in this browser. Export a project file to keep a copy or move it to another device. <button class="link openGuide">Which plans work?</button></p>
 </dialog>
 <dialog id="floorDialog"><header><h2>Add a floor</h2><button class="plain" data-close aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button></header>
-  <p class="error" id="floorError" role="alert"></p><input type="file" id="floorFile" accept="image/png,image/jpeg,image/webp,image/avif,image/svg+xml" hidden>
+  <p class="error" id="floorError" role="alert"></p><input type="file" id="floorFile" accept="image/png,image/jpeg,image/webp,image/avif,image/svg+xml,video/*,.mp4,.mov,.webm" hidden>
   <div class="items">
     <button class="item" id="floorPicture"><svg aria-hidden="true"><use href="#i-upload"/></svg><span><strong>Choose a picture of this floor</strong><small>PNG, JPG, WebP, AVIF or SVG</small></span></button>
     <button class="item" id="floorMark"><svg aria-hidden="true"><use href="#i-crop"/></svg><span><strong>Mark it on the current picture</strong><small>When one picture shows several floors</small></span></button>

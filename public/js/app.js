@@ -118,7 +118,7 @@ async function crop(box) {
 // Opens a project. `read` tells how well a picture was read; saved projects and blank sheets have none.
 function open(p, read = null) {
   if (!booting) toStudio(); const first = !project; project = { name: 'Untitled home', roof: false, ...p, look: { ...LOOK, ...p.look } }; project.name ||= 'Untitled home'; $('projectName').value = project.name;
-  const sample = Boolean(read?.note.includes('sample')); if (!first && dirty) keepPrevious(); dirty = !sample;
+  const sample = Boolean(read?.note?.includes('sample')); $('refineCapture').hidden=!p.scan; if (!first && dirty) keepPrevious(); dirty = !sample;
   viewed = null; view?.setView(null); view?.setRoof(project.roof); $('roof').checked = project.roof; $('importDialog').close(); $('floorDialog').close(); $('sampleNote').hidden = !sample;
   if (read) project.floors[0].read ??= read; goFloor(0); showLook(); saveSoon();
   setTool(plan.walls.length ? 'select' : 'wall'); return show(p.floors.length > 1 && read ? 'orbit' : 'plan');
@@ -212,7 +212,7 @@ async function noteDrawing(sel) {
 const talk = []; const chatOpen = (on) => { if (on) panel(false); $('chat').hidden = !on; document.body.classList.toggle('chatting', on); $('openChat').setAttribute('aria-expanded', on); if (on) { ideas(); $('chatText').focus(); } };
 $('openChat').onclick = () => chatOpen($('chat').hidden); $('closeChat').onclick = () => { chatOpen(false); $('openChat').focus(); };
 function ideas() {
-  const room = (t) => layout.rooms.find((r) => t.includes(r.type))?.name, list = [room(['kitchen']) && `Make the ${room(['kitchen']).toLowerCase()} bigger`, room(['bedroom']) && `Add a bathroom beside ${room(['bedroom']).toLowerCase()}`, 'Create a 3-bedroom house, 30 x 40 feet, two floors, with parking'].filter(Boolean);
+  const room = (t) => layout.rooms.find((r) => t.includes(r.type))?.name, first=layout.rooms[0]?.name?.toLowerCase(), list = project?.scan&&first?[`Make the ${first} bigger by 10%`,`Put a sofa in ${first}`,`Use oak flooring in ${first}`]:[room(['kitchen']) && `Make the ${room(['kitchen']).toLowerCase()} bigger`, room(['bedroom']) && `Add a bathroom beside ${room(['bedroom']).toLowerCase()}`, 'Create a 3-bedroom house, 30 x 40 feet, two floors, with parking'].filter(Boolean);
   $('chatIdeas').hidden = talk.length > 0; $('chatIdeas').replaceChildren(...list.map((t) => el('button', { type: 'button', textContent: t, onclick: () => ask(t) }))); $('chatNote').textContent = ai.on ? 'Messages and room sizes go to Google Gemini. Your picture does not.' : 'Working without AI: simple requests only.';
 }
 function bubble(me, text, changes = [], undo = null) {
@@ -223,7 +223,7 @@ async function ask(text) {
   text = text.trim(); if (!text || $('chatSend').disabled) return; $('chatText').value = ''; $('chatIdeas').hidden = true; bubble(true, text); $('chatSend').disabled = true; const wait = el('div', { className: 'it wait' }, el('p', { textContent: 'Working on it' })); $('chatLog').append(wait); $('chatLog').scrollTop = 1e6;
   const home = project, p = plan, i = at, stamp = stampOf(p), pieces = p.furniture ?? piecesOf(i).map((f) => ({ ...f, ...geo.toPlan(f.x, f.z) }));
   try {
-    await new Promise((r) => setTimeout(r, 30)); const r = await answer(text, { plan: clone(i), pieces, ground: i === 0, ai: ai.on, history: talk.slice(0, -1), floor: home.floors[i].name, floors: home.floors.length }); wait.remove();
+    await new Promise((r) => setTimeout(r, 30)); const r = await answer(text, { plan: clone(i), pieces, ground: i === 0, ai: ai.on, capture: Boolean(home.scan), history: talk.slice(0, -1), floor: home.floors[i].name, floors: home.floors.length }); wait.remove();
     if ((r.plan || r.home) && (project !== home || stampOf(p) !== stamp)) return void bubble(false, 'The home changed while I was working, so I did not touch it. Please ask again.');
     if (r.home) { await open({ name: 'New home', floors: r.home.plans.map((q, n) => ({ name: r.home.names[n], plan: q, image: null })) }); await show('orbit'); const made = project; bubble(false, r.text, [], () => { if (project !== made) return 'Another project is open now.'; open(home).then(() => show('orbit')); return null; }); } else if (r.plan) {
       const marks = r.changes.map((c) => c.box).filter(Boolean); adopt(i, r.plan); editor.setMarks(marks); const after = stampOf(p);
@@ -305,7 +305,7 @@ $('floorAlign').onclick = () => { if (phone.matches) panel(false); setTool('alig
 
 // Load the capture tools only when requested. No video or still is included in project data.
 let scanHome;
-async function captureHome(file) {
+async function captureHome(file, existing=false) {
   try {
     scanHome ??= (await import('./capture.js')).createCapture(async (draft, mode, close) => {
       if (dirty && project?.floors.some(f => f.plan.walls.length)) {
@@ -315,21 +315,31 @@ async function captureHome(file) {
       }
       close();
       await open(draft);
-      if (mode !== 'plan') await show(mode);
-      $('message').textContent = 'Capture draft. Verify dimensions and openings. Use the editor to adjust walls or add stairs.';
-    });
+      if (mode !== 'plan') {
+        try {
+          if(!await show(mode)) {
+            await show('plan');
+            alert('The 2D draft is ready. This browser could not open 3D graphics. Try Chrome or Edge with hardware acceleration enabled.');
+          }
+        }catch(e){console.error(e);await show('plan');alert('The 2D draft was created, but the 3D renderer failed. Try again from the 3D View button.');}
+      }
+      $('message').textContent = 'Video capture draft. Verify dimensions and opening suggestions. Use the Architect assistant to refine the design.';
+      if(mode==='plan')editor.fit();
+    },()=>ai);
     $('importDialog').close();
-    scanHome(file);
+    scanHome(file,existing);
   } catch (err) { console.error(err); alert('Could not open capture. Reload the app and try again.'); }
 }
 $('homeCapture').onclick = $('studioCapture').onclick = () => captureHome();
+$('refineCapture').onclick=()=>captureHome(null,true);
 
+const isVideo=f=>f.type.startsWith('video/')||/\.(mp4|mov|webm|m4v)$/i.test(f.name);
 // Import window
-$('file').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) readFile(f, $('useAi').checked); };
+$('file').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if(f)(isVideo(f)?captureHome(f):readFile(f,$('useAi').checked)); };
 // A plan can be dropped on the import window or anywhere in the studio.
 for (const t of ['dragover', 'dragleave', 'drop']) document.addEventListener(t, (e) => { e.preventDefault(); for (const d of [$('drop'), $('homeDrop')]) d.classList.toggle('over', t === 'dragover'); if (t === 'drop' && e.dataTransfer.files[0] && !document.querySelector('#scan[open]')) {
   const f = e.dataTransfer.files[0];
-  if (f.type.startsWith('video/') || /\.(mp4|mov|webm)$/i.test(f.name)) captureHome(f);
+  if (isVideo(f)) captureHome(f);
   else readFile(f, $('useAi').checked);
 } });
 const openSample = async (b) => { try { await readFile(await (await fetch(b.dataset.sample)).blob(), false, await (await fetch(b.dataset.sample.replace('.svg', '.json'))).json()); } catch (e) { console.error(e); say('The sample could not be loaded.'); } };
@@ -351,7 +361,7 @@ async function keepPrevious() { try { const last = await kept.get(`${owner}:curr
 // The landing page after signing in. The studio stays as it is underneath. The address ends in #studio while a home is open, so Back and reload work.
 let booting = false;
 const landing = createLanding({
-  choose: (f) => readFile(f, $('useAi').checked),
+  choose: (f) => isVideo(f)?captureHome(f):readFile(f, $('useAi').checked),
   async sample(b) { await openSample(b); if (!landing.on) await show('orbit'); },
   blank: () => $('blank').click(), project: () => $('projectFile').click(), carryOn() { toStudio(); show('orbit'); },
   // Asks for a new home. If the AI is away, only words this device understands are followed; it never guesses.
@@ -598,7 +608,7 @@ async function show(next) {
   document.querySelectorAll('[data-view]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.view === next)); historyButtons(); listFloors(); map.sheet = null;
   if (next !== 'plan') { document.querySelectorAll('[data-tool]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tool === 'select')); $('palette').hidden = true; menu = null; tool = 'select'; editor.setTool('select'); if (view) view.placing = false; }
   if (next === 'plan') { view?.setActive(false); setTool(['select', 'wall'].includes(tool) ? tool : 'select'); editor.draw(); return true; }
-  if (view.mode !== next) view.setMode(next);
+  if (view.mode !== next) {view.setMode(next);if(next==='walk'&&project.scan){const room=levels[at]?.rooms[0];if(room)view.goInside(at,room);}}
   view.setActive(true); hint(); if (next === 'walk') { $('view').focus({ preventScroll: true, focusVisible: false }); requestAnimationFrame(drawMap); }
   return true;
 }
