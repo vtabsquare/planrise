@@ -321,6 +321,59 @@ export function createCapture(apply, capabilities=()=>({})) {
     }
     throw Error('The browser could not access a decoded frame. Use an H.264 MP4 in Chrome or Edge and try again.');
   }
+  // Decode a continuous pass where the browser supports frame callbacks.
+  // Fill any missed sample positions by seeking, rather than inventing frames.
+  async function scanFrames(v,length,step,alive,update) {
+    const times=[];for(let t=0;t<length-.04;t+=step)times.push(t);
+    const slots=new Array(times.length),errors=new Array(times.length).fill(Infinity),scale=Math.min(1,480/Math.max(v.videoWidth,v.videoHeight)),w=Math.round(v.videoWidth*scale),h=Math.round(v.videoHeight*scale);
+    if(typeof v.requestVideoFrameCallback==='function'){
+      const rate=v.playbackRate,c=makeCanvas(120,90).getContext('2d',{willReadFrequently:true}),full=makeCanvas(w,h).getContext('2d',{willReadFrequently:true});
+      let cb,timeout,done,finished=false;
+      const finish=()=>{if(finished)return;finished=true;clearTimeout(timeout);v.pause();if(cb!=null)v.cancelVideoFrameCallback(cb);v.removeEventListener('ended',finish);done?.();};
+      try{
+        await seek(v,.045);if(!alive())return [];
+        await new Promise(resolve=>{
+          done=resolve;
+          timeout=setTimeout(finish,Math.min(90000,Math.max(10000,length/1.75*1000+7000)));
+          v.addEventListener('ended',finish);
+          const observe=(_,meta)=>{
+            if(finished)return;if(!alive())return finish();
+            const t=meta.mediaTime,i=Math.round(t/step);
+            if(i>=0&&i<slots.length&&Math.abs(t-times[i])<Math.min(.23,step*.8)&&Math.abs(t-times[i])<errors[i]){
+              c.clearRect(0,0,120,90);c.drawImage(v,0,0,120,90);const p=c.getImageData(0,0,120,90);
+              if(p.data[3]||p.data[(120*45)*4+3]){full.drawImage(v,0,0,w,h);slots[i]={...inspect(p),time:times[i],actual:t,src:full.canvas.toDataURL('image/jpeg',.82)};errors[i]=Math.abs(t-times[i]);}
+            }
+            if(i%8===0)update('Reading video · '+Math.min(99,Math.round(t/length*100))+'%');
+            cb=v.requestVideoFrameCallback(observe);
+          };
+          cb=v.requestVideoFrameCallback(observe);
+          v.playbackRate=2;v.play().catch(finish);
+        });
+      }catch{}finally{finish();v.playbackRate=rate;}
+    }
+    let misses=0;
+    const full=makeCanvas(w,h).getContext('2d',{willReadFrequently:true}),small=makeCanvas(120,90).getContext('2d',{willReadFrequently:true});
+    for(let i=0;i<times.length;i++){
+      if(!alive())return [];
+      if(!slots[i]&&misses<3)try{
+        const frame=await visibleFrame(v,times[i],w,h);if(!alive())return [];
+        full.putImageData(frame,0,0);small.drawImage(full.canvas,0,0,120,90);
+        slots[i]={...inspect(small.getImageData(0,0,120,90)),time:times[i],actual:v.currentTime,src:full.canvas.toDataURL('image/jpeg',.82)};misses=0;
+      }catch{misses++;}
+      if(i%8===0){update('Finding complete turns · '+Math.min(99,Math.round(times[i]/length*100))+'%');await nextFrame();}
+    }
+    // A missing frame is not evidence of orientation. Preserve actual images,
+    // but only attempt loop inference on a sufficiently complete sample.
+    const available=slots.filter(Boolean);
+    if(available.length<slots.length){
+      const present=slots.slice();
+      for(let i=0;i<slots.length;i++)if(!slots[i]&&present[i-1]&&present[i+1]){
+        slots[i]={...present[i-1],time:times[i],inferred:true};
+      }
+      if(slots.filter(Boolean).length!==slots.length||slots.filter(x=>x?.inferred).length>slots.length*.1)return available;
+    }
+    return slots;
+  }
   async function pixelsOfShot(q) {
     const img=new Image();img.src=q.src;await img.decode();
     const c=makeCanvas(img.width,img.height).getContext('2d',{willReadFrequently:true});c.drawImage(img,0,0);return c.getImageData(0,0,img.width,img.height);
@@ -355,14 +408,11 @@ export function createCapture(apply, capabilities=()=>({})) {
       }else{
         if(!Number.isFinite(v.duration)||v.duration<1)throw Error('Use a seekable clip at least one second long.');
         update('Finding complete turns and distinct views…');
-        const length=v.duration, step=Math.max(1/3,length/132), samples=[];
-        for(let t=0;t<length-.04;t+=step){
-          if(!alive())return;
-          const frame=await visibleFrame(v,t);if(!alive())return;
-          samples.push({...inspect(frame),time:t});
-          if(samples.length%8===0){update('Finding complete turns · '+Math.min(99,Math.round(t/length*100))+'%');await nextFrame();}
-        }
-        const passes=findGuidedPasses(samples,length);
+        const length=v.duration, step=Math.max(1/3,length/132);
+        const samples=await scanFrames(v,length,step,alive,update);
+        if(!alive())return;
+        const fullSample=samples.length>=Math.floor((length-.04)/step)&&samples.every((s,i)=>Math.abs(s.time-i*step)<.05);
+        const passes=fullSample?findGuidedPasses(samples,length):[];
         r.mode=passes.length===3?'guided':passes.length?'partial':'unaligned';
         r.passes=passes;
         const requests=[];
@@ -374,9 +424,13 @@ export function createCapture(apply, capabilities=()=>({})) {
           }
         }else for(let i=0;i<8;i++)requests.push([i,(length-.08)*i/8]);
         for(const [i,t] of requests){
-          if(!alive())return;update('Extracting views · '+(r.shots.filter(Boolean).length+1)+' / '+requests.length);await visibleFrame(v,t);if(!alive())return;
-          const q=read(i);q.origin=passes.length?'Auto sweep':'Unaligned';if(!passes.length)q.warning=q.warning||'Direction unverified';r.shots[i]=q;
+          if(!alive())return;update('Extracting views · '+(r.shots.filter(Boolean).length+1)+' / '+requests.length);
+          const q=samples.filter(s=>!s.inferred&&s.src).reduce((a,s)=>!a||Math.abs(s.actual-t)<Math.abs(a.actual-t)?s:a,null);
+          if(!q||Math.abs(q.actual-t)>(passes.length?Math.max(.55,step):Math.max(1,step*2)))continue;
+          const duplicate=r.shots.findIndex((o,j)=>o&&j!==i&&similar(o.hash,q.hash));
+          r.shots[i]={...q,pitch:pitchOf(i),fov:null,origin:passes.length?'Auto sweep':'Unaligned',fileId,warning:duplicate>=0?'Looks like '+label(duplicate):q.warning||(!passes.length?'Direction unverified':'')};
         }
+        if(!r.shots.filter(Boolean).length)throw Error('No usable frames. Try an H.264 MP4 in Chrome or Edge.');
       }
       if(!alive())return;
       // Geometry remains a draft until calibrated. Keep previously confirmed tags.
