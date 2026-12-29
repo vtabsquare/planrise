@@ -122,6 +122,9 @@ export const server = http.createServer(async (req, res) => {
     if (post && api === 'signup') return json(200, await accounts.signUp(ip, await body(req)));
     if (post && api === 'signup/again') return json(200, await accounts.sendAgain(ip, await body(req)));
     if (post && api === 'signup/code') return json(200, {}, await accounts.confirm(await body(req)));
+    if (post && api === 'forgot') return json(200, await accounts.forgotPassword(ip, await body(req)));
+    if (post && api === 'forgot/again') return json(200, await accounts.sendResetAgain(ip, await body(req)));
+    if (post && api === 'forgot/reset') return json(200, {}, await accounts.resetPassword(ip, await body(req)));
     if (post && api === 'logout') { await body(req); await accounts.signOut(token); return json(200, {}, ''); }
     if (api && !me) return json(401, { error: 'Please sign in again.' });
     if (post && api === 'password') return json(200, {}, await accounts.changePassword(ip, me, await body(req)));

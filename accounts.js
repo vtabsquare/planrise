@@ -60,20 +60,40 @@ export function openAccounts(dir, store = fileStore(dir)) {
   const admin = (me) => { if (me.role !== 'admin') throw fail(403, 'Only an administrator can do that.'); };
 
   const codeHash = (ticket, code) => createHash('sha256').update(`${ticket} ${code}`).digest('hex');
-  // Sends the code for a sign-up. An address that already has an account gets a note instead, so that the page never tells who has one.
-  const sendCode = async (ip, ticket, w) => {
-    const now = Date.now(), keys = [[`to ${w.name}`, MAILS.to], [`ip ${ip}`, MAILS.ip], ['all', MAILS.all]], sent = (k) => (mails.get(k) ?? []).filter((t) => now - t < HOUR);
+  const EMAIL = /^[a-z0-9_%+-]+(\.[a-z0-9_%+-]+)*@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/;
+  const RESET_SALT = '00'.repeat(16), RESET_HASH = '00'.repeat(32);
+  const isReset = (w) => w.salt === RESET_SALT && w.hash === RESET_HASH;
+  const checkEmail = (v) => { const n = typeof v === 'string' ? v.trim().toLowerCase() : ''; if (n.length > 80 || !EMAIL.test(n)) throw fail(400, 'Enter a full email address, such as name@example.com.'); return n; };
+  const takeMailSlot = (ip, name) => {
+    const now = Date.now(), keys = [[`to ${name}`, MAILS.to], [`ip ${ip}`, MAILS.ip], ['all', MAILS.all]], sent = (k) => (mails.get(k) ?? []).filter((t) => now - t < HOUR);
     if (keys.some(([k, most]) => sent(k).length >= most)) throw fail(429, 'Too many codes were sent. Wait an hour, then try again.');
     for (const k of mails.keys()) if (!sent(k).length) mails.delete(k); for (const [k] of keys) mails.set(k, [...sent(k), now]);
-    const code = String(randomInt(1_000_000)).padStart(6, '0'), taken = Boolean(await byName(w.name));
+    return now;
+  };
+  const deliverMail = async (message) => {
+    try { await sendMail(message); }
+    catch (e) { console.error('Email could not be sent:', e.message); throw e.refused ? fail(400, 'That email address was refused. Check that it is written correctly.') : fail(502, 'The code could not be sent. Try again later, or tell your administrator.'); }
+  };
+  // Sends the code for a sign-up. An address that already has an account gets a note instead, so that the page never tells who has one.
+  const sendCode = async (ip, ticket, w) => {
+    const now = takeMailSlot(ip, w.name), code = String(randomInt(1_000_000)).padStart(6, '0'), taken = Boolean(await byName(w.name));
     Object.assign(w, { code: taken ? null : codeHash(ticket, code), until: now + CODE_LIFE, tries: 0 });
-    try {
-      await sendMail(taken ? { to: w.name, subject: 'You already have a SpaceWalk account', text: 'Someone, probably you, tried to sign up for SpaceWalk with this email address.\n\nThere is already an account for it, so just sign in. If you forgot the password, ask your administrator for a new one.\n\nIf this was not you, you can ignore this email.\n' }
-        : { to: w.name, subject: `${code} is your SpaceWalk code`, text: `Your SpaceWalk sign-up code is ${code}\n\nType it on the sign-up page within 10 minutes. Never give it to anyone else.\n\nIf you did not sign up, you can ignore this email.\n` });
-    } catch (e) { console.error('Email could not be sent:', e.message); throw e.refused ? fail(400, 'That email address was refused. Check that it is written correctly.') : fail(502, 'The code could not be sent. Try again later, or tell your administrator.'); }
+    await deliverMail(taken ? { to: w.name, subject: 'You already have a SpaceWalk account', text: 'Someone, probably you, tried to sign up for SpaceWalk with this email address.\n\nThere is already an account for it, so just sign in. If you forgot the password, use Forgot password on the sign-in page.\n\nIf this was not you, you can ignore this email.\n' }
+      : { to: w.name, subject: `${code} is your SpaceWalk code`, text: `Your SpaceWalk sign-up code is ${code}\n\nType it on the sign-up page within 10 minutes. Never give it to anyone else.\n\nIf you did not sign up, you can ignore this email.\n` });
+  };
+  // Sends a password-reset code (namespace-separated with "reset:"). Unknown or inactive emails get a polite note with code=null so the page never reveals who has an account.
+  const sendResetCode = async (ip, ticket, w) => {
+    const now = takeMailSlot(ip, w.name), code = String(randomInt(1_000_000)).padStart(6, '0'), u = await byName(w.name), ok = Boolean(u?.active);
+    Object.assign(w, { code: ok ? codeHash(ticket, `reset:${code}`) : null, until: now + CODE_LIFE, tries: 0 });
+    await deliverMail(ok ? { to: w.name, subject: `${code} is your SpaceWalk reset code`, text: `Your SpaceWalk password reset code is ${code}\n\nEnter it with your new password within 10 minutes. Never give it to anyone else.\n\nIf you did not ask to reset your password, you can ignore this email.\n` }
+      : { to: w.name, subject: 'Password reset request for SpaceWalk', text: 'Someone tried to reset the password for this email address on SpaceWalk, but no active account uses it.\n\nIf this was not you, you can ignore this email.\n' });
   };
 
-  const waitingFor = async (ticket) => { const w = typeof ticket === 'string' ? await store.waiting.get(ticket) : null; if (!w || w.gone < Date.now()) throw fail(410, 'This sign-up has expired. Start again.'); return w; };
+  const waitingFor = async (ticket, kind = 'signup') => {
+    const w = typeof ticket === 'string' ? await store.waiting.get(ticket) : null;
+    if (!w || w.gone < Date.now() || (kind === 'reset') !== isReset(w)) throw fail(410, kind === 'reset' ? 'This reset request has expired. Start again.' : 'This sign-up has expired. Start again.');
+    return w;
+  };
 
   return {
     setupCode,
@@ -98,7 +118,7 @@ export function openAccounts(dir, store = fileStore(dir)) {
     // The account is only made once the code from the email is typed in. Until then nothing is stored.
     async signUp(ip, { name, password }) {
       if (!mailReady()) throw fail(503, 'Sign-up is not ready yet: email is not set up on this server. Ask your administrator.');
-      const n = typeof name === 'string' ? name.trim().toLowerCase() : ''; if (n.length > 80 || !/^[a-z0-9_%+-]+(\.[a-z0-9_%+-]+)*@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(n)) throw fail(400, 'Enter a full email address, such as name@example.com.');
+      const n = checkEmail(name);
       checkPassword(password, n); if (!(await store.waiting.room())) throw fail(503, 'Too many people are signing up right now. Try again later.');
       const ticket = randomBytes(24).toString('hex'), w = { name: n, gone: Date.now() + HOUR, ...(await secret(password, false)) }; await sendCode(ip, ticket, w); await store.waiting.add(ticket, w); return { ticket };
     },
@@ -110,6 +130,27 @@ export function openAccounts(dir, store = fileStore(dir)) {
       if (!(await store.waiting.take(ticket))) throw fail(410, 'This sign-up has expired. Start again.');
       const u = { id: randomBytes(8).toString('hex'), name: w.name, role: w.name === owner ? 'admin' : 'member', active: true, lastSignIn: new Date().toISOString(), salt: w.salt, hash: w.hash, mustChange: false };
       await add(u, 'There is already an account with that email address. Sign in instead.', true); return start(u);
+    },
+    async forgotPassword(ip, { name }) {
+      if (!mailReady()) throw fail(503, 'Password reset is not ready yet: email is not set up on this server. Ask your administrator.');
+      const n = checkEmail(name);
+      if (!(await store.waiting.room())) throw fail(503, 'Too many requests right now. Try again later.');
+      const ticket = randomBytes(24).toString('hex'), w = { name: n, gone: Date.now() + HOUR, salt: RESET_SALT, hash: RESET_HASH };
+      await sendResetCode(ip, ticket, w); await store.waiting.add(ticket, w); return { ticket };
+    },
+    async sendResetAgain(ip, { ticket }) { const w = await waitingFor(ticket, 'reset'); await sendResetCode(ip, ticket, w); await store.waiting.renew(ticket, w); return {}; },
+    async resetPassword(ip, { ticket, code, password }) {
+      const w = await waitingFor(ticket, 'reset');
+      checkPassword(password, w.name); // validate before consuming a code try
+      if (w.until < Date.now() || w.tries >= CODE_TRIES || !(await store.waiting.count(ticket, w))) throw fail(410, 'That code no longer works. Send a new one.');
+      if (!w.code || typeof code !== 'string' || !timingSafeEqual(Buffer.from(w.code), Buffer.from(codeHash(ticket, `reset:${code}`)))) throw fail(403, w.tries >= CODE_TRIES ? 'That code is not right, and it no longer works. Send a new one.' : 'That code is not right. Check the newest email.');
+      const u = await byName(w.name);
+      if (!u?.active) throw fail(410, 'This reset request has expired. Start again.');
+      if (!(await store.waiting.take(ticket))) throw fail(410, 'This reset request has expired. Start again.');
+      misses.delete(`${ip} ${u.name}`);
+      await store.change(u, { ...(await secret(password, false)), lastSignIn: new Date().toISOString() });
+      await store.session.removeAll(u.id);
+      return start(u);
     },
     async signOut(token) { if (token) await store.session.remove(token); },
     async changePassword(ip, me, { current, password }) {

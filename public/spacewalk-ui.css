@@ -472,6 +472,11 @@ body.signin .link {
   font-weight: 600;
 }
 
+body.signin form > #forgotRow {
+  margin: -0.25rem 0 0;
+  font-size: 0.85rem;
+}
+
 body.signin form > #foot {
   margin: 0.25rem 0 0;
   padding-top: 1rem;

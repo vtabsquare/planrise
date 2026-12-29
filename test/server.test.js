@@ -130,6 +130,50 @@ test('sign-up needs the code from the email', async (t) => {
   process.env.MAIL_PORT = '1'; const down = await v('/api/signup', { name: 'down@example.com', password: pw }); assert.equal(down.status, 502); assert.ok(!/abcd/.test(down.text));
 });
 
+test('forgot password sends a code, verifies it, and immediately resets the password', async (t) => {
+  const box = await mailbox(), v = visitor(), oldPw = 'correct horse 1', newPw = 'brand new pass 9', code = () => /\d{6}/.exec(box.mails.at(-1).text)[0];
+  t.after(() => { box.close(); for (const k of ['MAIL_USER', 'MAIL_PASSWORD', 'MAIL_HOST', 'MAIL_PORT']) delete process.env[k]; });
+  // Mail not configured yet
+  assert.equal((await v('/api/forgot', { name: 'boss@example.com' })).status, 503);
+  Object.assign(process.env, { MAIL_USER: 'app@example.com', MAIL_PASSWORD: 'abcd efgh', MAIL_HOST: '127.0.0.1', MAIL_PORT: String(box.port) });
+  // Invalid email
+  assert.equal((await v('/api/forgot', { name: 'not-an-email' })).status, 400);
+  // Existing signed-in session should be invalidated after reset
+  const otherDevice = visitor();
+  assert.equal((await otherDevice('/api/login', { name: 'boss@example.com', password: oldPw })).status, 200);
+  // Unknown email does not leak existence
+  const ghost = await v('/api/forgot', { name: 'nobody@example.com' });
+  assert.equal(ghost.status, 200);
+  assert.match(box.mails.at(-1).subject, /Password reset request/);
+  assert.equal((await v('/api/forgot/reset', { ticket: ghost.json.ticket, code: '123456', password: newPw })).status, 403);
+  // Real user reset flow
+  const req = await v('/api/forgot', { name: 'Boss@Example.com' });
+  assert.equal(req.status, 200);
+  assert.deepEqual(Object.keys(req.json), ['ticket']);
+  assert.match(box.mails.at(-1).subject, /^\d{6} is your SpaceWalk reset code$/);
+  const firstCode = code();
+  // Cross-flow ticket reuse must fail
+  assert.equal((await v('/api/signup/code', { ticket: req.json.ticket, code: firstCode })).status, 410);
+  // Resend rotates code
+  assert.equal((await v('/api/forgot/again', { ticket: req.json.ticket })).status, 200);
+  const latestCode = code();
+  if (firstCode !== latestCode) assert.equal((await v('/api/forgot/reset', { ticket: req.json.ticket, code: firstCode, password: newPw })).status, 403);
+  // Short password fails validation without burning a code attempt
+  assert.equal((await v('/api/forgot/reset', { ticket: req.json.ticket, code: latestCode, password: 'short' })).status, 400);
+  // Valid reset signs the user in immediately, invalidates old session, and swaps password
+  const done = await v('/api/forgot/reset', { ticket: req.json.ticket, code: latestCode, password: newPw });
+  assert.equal(done.status, 200);
+  assert.equal((await v('/api/status')).json.user.name, 'boss@example.com');
+  assert.equal((await otherDevice('/api/status')).json.user, null, 'old session revoked');
+  assert.equal((await v('/api/forgot/reset', { ticket: req.json.ticket, code: latestCode, password: 'another pass 8' })).status, 410, 'ticket works once');
+  assert.equal((await visitor()('/api/login', { name: 'boss@example.com', password: oldPw })).status, 401);
+  assert.equal((await visitor()('/api/login', { name: 'boss@example.com', password: newPw })).status, 200);
+  // Five wrong tries lock out a reset code
+  const lock = (await v('/api/forgot', { name: 'boss@example.com' })).json.ticket, right = code(), wrong = right === '111111' ? '222222' : '111111';
+  for (let i = 0; i < 5; i++) assert.equal((await v('/api/forgot/reset', { ticket: lock, code: wrong, password: 'another pass 8' })).status, 403);
+  assert.equal((await v('/api/forgot/reset', { ticket: lock, code: right, password: 'another pass 8' })).status, 410);
+});
+
 test('a visitor can load everything the sign-in page needs, from both servers', async () => {
   const { readFile } = await import('node:fs/promises'), root = new URL('../', import.meta.url), html = await readFile(new URL('public/login.html', root), 'utf8'), css = await readFile(new URL('public/spacewalk-ui.css', root), 'utf8');
   const needs = [...html.matchAll(/(?:src|href)="([^"#]+)"/g), ...css.matchAll(/url\(([^)]+)\)/g)].map((m) => m[1]); assert.ok(needs.includes('js/theme.js'));
