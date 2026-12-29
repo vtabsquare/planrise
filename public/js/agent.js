@@ -1,5 +1,7 @@
 // The changes the AI may make to a plan. Each one is checked here and refused with a reason if it does not fit,
 // so a wrong answer from the AI can never damage a plan.
+import { divide, piecesOf, stretch } from './pieces.js';
+import { areaText, lengthOf } from './measure.js';
 import { AREAS, CELL, FLOORINGS, ROOM_TYPES, nearestOnWalls, newId, outerSize, planBounds, wallLength } from './model.js';
 import { clearStairs, stack } from './building.js';
 import { furnish, PIECES, SIDES } from './furnish.js';
@@ -97,11 +99,11 @@ const DO = {
     const [p, q] = h ? ['x', 'y'] : ['y', 'x']; for (const o of plan.walls) { if (flat(o) === h || mid < Math.min(o[`${q}1`], o[`${q}2`]) - t * 1.5 || mid > Math.max(o[`${q}1`], o[`${q}2`]) + t * 1.5) continue; const c = o[`${p}1`]; if (Math.abs(c - u) * k < 0.45) { u = c; held++; } else if (Math.abs(c - v) * k < 0.45) { v = c; held++; } }
     if ((v - u) * k < 0.3) no('That wall is too short.'); if (plan.walls.length && !held) no('That wall does not join any other wall.');
     if (plan.walls.some((o) => flat(o) === h && Math.abs(o[`${q}1`] - mid) * k < 0.3 && Math.min(v, Math.max(o[`${p}1`], o[`${p}2`])) - Math.max(u, Math.min(o[`${p}1`], o[`${p}2`])) > (v - u) * 0.5)) no('There is already a wall there.');
-    lay(u, v); plan.walls.push(w); return { text: `Added a wall, ${((v - u) * k).toFixed(1)} m long`, box: markOf({ x1: Math.min(w.x1, w.x2), y1: Math.min(w.y1, w.y2), x2: Math.max(w.x1, w.x2), y2: Math.max(w.y1, w.y2) }, t) };
+    lay(u, v); plan.walls.push(w); return { text: `Added a wall, ${lengthOf((v - u) * k)} long`, box: markOf({ x1: Math.min(w.x1, w.x2), y1: Math.min(w.y1, w.y2), x2: Math.max(w.x1, w.x2), y2: Math.max(w.y1, w.y2) }, t) };
   },
   move_wall(plan, a) {
     const w = plan.walls.find((q) => q.id === a.id) ?? no('That wall was not found.'), by = num(a.by) ? clamp(a.by, -6, 6) / plan.mPerPx : no('No distance was given.'), h = flat(w), p = h ? 'x' : 'y';
-    const m = pushWall(plan, w, Math.min(w[`${p}1`], w[`${p}2`]), Math.max(w[`${p}1`], w[`${p}2`]), by); return { text: `Moved a wall by ${Math.abs(a.by).toFixed(1)} m`, box: markOf({ x1: Math.min(m.x1, m.x2), y1: Math.min(m.y1, m.y2), x2: Math.max(m.x1, m.x2), y2: Math.max(m.y1, m.y2) }, m.t) };
+    const m = pushWall(plan, w, Math.min(w[`${p}1`], w[`${p}2`]), Math.max(w[`${p}1`], w[`${p}2`]), by); return { text: `Moved a wall by ${lengthOf(Math.abs(a.by))}`, box: markOf({ x1: Math.min(m.x1, m.x2), y1: Math.min(m.y1, m.y2), x2: Math.max(m.x1, m.x2), y2: Math.max(m.y1, m.y2) }, m.t) };
   },
   add_opening(plan, a) { const box = addOpening(plan, a); return { text: `Added ${a.type === "opening" ? "an" : "a"} ${OPENINGS[a.type][0].toLowerCase()}`, box }; },
   change_opening(plan, a) {
@@ -112,7 +114,7 @@ const DO = {
     if (typeof a.id !== 'string') no('Nothing to remove was named.'); const k = plan.mPerPx;
     const f = (plan.furniture ?? []).find((q) => q.id === a.id); if (f) { plan.furniture = plan.furniture.filter((q) => q !== f); return { text: `Removed: ${PIECES[f.kind][0].toLowerCase()}`, box: pieceBox(f, k) }; }
     const o = plan.openings.find((q) => q.id === a.id); if (o) { const box = openingBox(plan, o); plan.openings = plan.openings.filter((q) => q !== o); return { text: `Removed a ${(OPENINGS[o.type]?.[0] ?? 'opening').toLowerCase()}`, box }; }
-    const w = plan.walls.find((q) => q.id === a.id); if (w) { plan.walls = plan.walls.filter((q) => q !== w); plan.openings = plan.openings.filter((q) => q.wall !== w.id); return { text: `Removed a wall, ${(wallLength(w) * k).toFixed(1)} m long`, box: markOf({ x1: Math.min(w.x1, w.x2), y1: Math.min(w.y1, w.y2), x2: Math.max(w.x1, w.x2), y2: Math.max(w.y1, w.y2) }, w.t) }; }
+    const w = plan.walls.find((q) => q.id === a.id); if (w) { plan.walls = plan.walls.filter((q) => q !== w); plan.openings = plan.openings.filter((q) => q.wall !== w.id); return { text: `Removed a wall, ${lengthOf(wallLength(w) * k)} long`, box: markOf({ x1: Math.min(w.x1, w.x2), y1: Math.min(w.y1, w.y2), x2: Math.max(w.x1, w.x2), y2: Math.max(w.y1, w.y2) }, w.t) }; }
     for (const [list, name] of [['stairs', 'stairs'], ['areas', 'outdoor area'], ['splits', 'split']]) { const q = plan[list].find((v) => v.id === a.id); if (q) { plan[list] = plan[list].filter((v) => v !== q); return { text: `Removed: ${name}`, box: { x1: q.x1, y1: q.y1, x2: q.x2, y2: q.y2 } }; } } return no('That was not found.');
   },
   name_room(plan, a, L = layoutOf(plan)) {
@@ -183,7 +185,7 @@ const DO = {
     }
     if (!best) no(`${r.name} cannot be made ${goal > r.area ? 'bigger' : 'smaller'} without spoiling another room.`);
     Object.assign(plan, best.next); pinNames(plan, best.N); if (plan.furniture) for (const id of [key, ...best.lost.map((q) => q.id)]) { const N = layoutOf(plan), q = N.rooms.find((v) => v.labelId === id); if (q) refurnish(plan, q, N); }
-    return { text: `${r.name} is now ${best.me.area.toFixed(1)} m² (was ${r.area.toFixed(1)} m²)${best.lost.length ? `. Space came from ${best.lost.map((q) => q.name).join(' and ')}` : best.outward > 0.3 ? '. The house was extended' : ''}`, box: boxOf(best.N, best.me) };
+    return { text: `${r.name} is now ${areaText(best.me.area)} (was ${areaText(r.area)})${best.lost.length ? `. Space came from ${best.lost.map((q) => q.name).join(' and ')}` : best.outward > 0.3 ? '. The house was extended' : ''}`, box: boxOf(best.N, best.me) };
   },
   // A new room beside another: built on where there is open ground, or else taken from the room itself.
   add_room(plan, a, L = layoutOf(plan), ground = true) {
@@ -205,7 +207,7 @@ const DO = {
       }
     }
     const best = tries.sort((p, q) => p.cost - q.cost)[0] ?? no(`There is no space for a ${name.toLowerCase()} beside ${r.name}.`); Object.assign(plan, best.next); pinNames(plan);
-    if (plan.furniture) { const N = layoutOf(plan), m = N.rooms.find((q) => q.name === name), o = N.rooms.find((q) => q.labelId === r.labelId); if (o && best.inside) refurnish(plan, o, N); if (m) refurnish(plan, m, N); } return { text: `Added ${name}, ${best.made.area.toFixed(1)} m², ${best.inside ? `taken from ${r.name}` : `built on beside ${r.name}`}`, box: boxOf(best.N, best.made) };
+    if (plan.furniture) { const N = layoutOf(plan), m = N.rooms.find((q) => q.name === name), o = N.rooms.find((q) => q.labelId === r.labelId); if (o && best.inside) refurnish(plan, o, N); if (m) refurnish(plan, m, N); } return { text: `Added ${name}, ${areaText(best.made.area)}, ${best.inside ? `taken from ${r.name}` : `built on beside ${r.name}`}`, box: boxOf(best.N, best.made) };
   },
 };
 export const ACTIONS = Object.keys(DO);
@@ -213,7 +215,7 @@ export const ACTIONS = Object.keys(DO);
 // Runs actions one by one on copies. keep(plan, before) may refuse one that makes the plan worse.
 // Returns { plan, done: [{ action, text, box }], refused: [{ action, why }] }.
 export async function run(plan, actions, { keep = null, ground = true, pause = null, most = 60 } = {}) {
-  const done = [], refused = []; let now = plan;
+  const done = [], refused = []; let now = plan; const named = new Set((Array.isArray(actions) ? actions : []).map((a) => /^(.+)\/\d+$/.exec(a?.id ?? '')?.[1]).filter(Boolean)); if (named.size) { now = copy(plan); divide(now, named); }
   for (const action of (Array.isArray(actions) ? actions : []).slice(0, most)) {
     const work = Object.hasOwn(DO, action?.do ?? '') ? DO[action.do] : null; if (!work) { refused.push({ action, why: 'That kind of change is not allowed.' }); continue; }
     try { const next = copy(now), r = work(next, action, undefined, ground); if (keep) { const why = keep(next, now, action); if (why) no(why); } now = next; done.push({ action, ...r }); }
@@ -233,7 +235,7 @@ export function describe(plan, pieces, { x, y, kx, ky }, digits = 0) {
   const L = layoutOf(plan), X = (v) => +((v - x) / kx).toFixed(digits), Y = (v) => +((v - y) / ky).toFixed(digits), k = plan.mPerPx;
   return {
     rooms: L.rooms.map((r) => { const b = boxOf(L, r), p = L.geo.toPlan(r.x, r.z); return { name: r.name, type: r.type, guessed: r.guessed || undefined, areaM2: +r.area.toFixed(1), x: X(p.x), y: Y(p.y), box: [X(b.x1), Y(b.y1), X(b.x2), Y(b.y2)], doors: r.doors, windows: r.windows }; }),
-    walls: plan.walls.map((w) => [w.id, X(w.x1), Y(w.y1), X(w.x2), Y(w.y2)]), openings: plan.openings.map((o) => { const b = openingBox(plan, o); return [o.id, o.type, X((b.x1 + b.x2) / 2), Y((b.y1 + b.y2) / 2), +(o.width * k).toFixed(2)]; }),
+    walls: plan.walls.flatMap((w) => piecesOf(plan, w).map((r, i, all) => { const q = stretch(w, r); return [all.length > 1 ? `${w.id}/${i}` : w.id, X(q.x1), Y(q.y1), X(q.x2), Y(q.y2)]; })), openings: plan.openings.map((o) => { const b = openingBox(plan, o); return [o.id, o.type, X((b.x1 + b.x2) / 2), Y((b.y1 + b.y2) / 2), +(o.width * k).toFixed(2)]; }),
     stairs: L.geo.stairs.flatMap((run) => run.map((f, i) => { const s = plan.stairs.find((q) => q.id === f.id); return [s.id, X(s.x1), Y(s.y1), X(s.x2), Y(s.y2), f.along ? (f.up > 0 ? 'down' : 'up') : f.up > 0 ? 'right' : 'left', i + 1]; })), areas: plan.areas.map((g) => [g.id, g.kind, X(g.x1), Y(g.y1), X(g.x2), Y(g.y2)]),
     furniture: (pieces ?? []).map((f) => { const b = pieceBox(f, k); return [f.id, f.kind, X((b.x1 + b.x2) / 2), Y((b.y1 + b.y2) / 2)]; }),
   };

@@ -16,7 +16,7 @@ function onOutside(room, { cells, cols, rows }) {
 
 // level: a floor from stack(). read: how the picture was read ({ width, solid }), or null for a plan drawn here.
 // pieces: its furniture; leave it out to skip that part, which is slow.
-export function scorePlan(level, { plan, read = null, pieces, floors = 1, upper = false, stairs = null, order = null, alerts = [] }) {
+export function scorePlan(level, { plan, read = null, pieces, floors = 1, upper = false, stairs = null, order = null, alerts = [], doubts = [] }) {
   const rooms = level.rooms.filter((r) => r.type !== 'void'), inside = rooms.filter((r) => !['outdoor'].includes(r.type)), main = inside.filter((r) => r.area >= 2.5), parts = [], missing = [];
   const part = (key, weight, value) => parts.push({ key, weight, value: Math.max(0, Math.min(1, value)) }), miss = (key, text, more = {}) => missing.push({ key, text, ...more });
   const small = rooms.filter((r) => r.area < 2.5).length, broken = rooms.length < 2 || (small > 5 && small > rooms.length / 3);
@@ -52,7 +52,8 @@ export function scorePlan(level, { plan, read = null, pieces, floors = 1, upper 
   }
   const total = parts.reduce((s, p) => s + p.weight, 0); let score = parts.reduce((s, p) => s + p.weight * p.value, 0) / total * 100;
   for (const t of alerts) miss('ai', `AI: ${t}`);
-  if (broken || twice) score = Math.min(score, 40); else if (order || stairs || alerts.length) score = Math.min(score, PASS - 1);
+  if (doubts.length) miss('check', `${doubts.length} ${doubts.length === 1 ? 'question from the plan check is' : 'questions from the plan check are'} still open: ${doubts[0]}`);
+  if (broken || twice) score = Math.min(score, 40); else if (order || stairs || alerts.length || doubts.length) score = Math.min(score, PASS - 1);
   if (!broken && !twice && !plan.scaleSet) score = Math.min(score, PASS - 1); score = Math.round(score);
   return { score, level: score >= PASS ? 'yes' : score >= CLOSE ? 'fix' : 'no', missing, parts };
 }

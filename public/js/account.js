@@ -2,9 +2,9 @@
 const $ = (id) => document.getElementById(id);
 import { PIECES } from './furnish.js';
 let me = null, leaving = null, tell = null, status = null;
-async function call(url, data) {
+export async function call(url, data) {
   let res; try { res = await fetch(url, data && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) }); } catch { throw new Error('The app cannot be reached. Check that it is still running.'); }
-  const out = await res.json().catch(() => ({})); if (!res.ok) throw new Error(out.error ?? 'Something went wrong. Try again.');
+  const out = await res.json().catch(() => ({})); if (!res.ok) throw Object.assign(new Error(out.error ?? 'Something went wrong. Try again.'), { status: res.status });
   return out;
 }
 export async function startAccount(done, leave, settings) {

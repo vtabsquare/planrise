@@ -76,7 +76,9 @@ export function resizeOpening(o, end, at, length, least) {
 export function climbs(stairs) {
   const ends = (f) => (f.along ? [[(f.x1 + f.x2) / 2, f.y1], [(f.x1 + f.x2) / 2, f.y2]] : [[f.x1, (f.y1 + f.y2) / 2], [f.x2, (f.y1 + f.y2) / 2]]);
   const tread = (f) => (f.along ? f.y2 - f.y1 : f.x2 - f.x1) / f.steps, dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
-  const joins = (p, q) => { const m = Math.max(tread(p), tread(q)) * 5; return p.x1 - m < q.x2 && q.x1 - m < p.x2 && p.y1 - m < q.y2 && q.y1 - m < p.y2; };
+  // Stairs that arrive from below and stairs that go on up can stand close together; they are two staircases if they start at different places.
+  const apart = (p, q) => Boolean(p.down) !== Boolean(q.down) && p.start && q.start && dist([p.start.x, p.start.y], [q.start.x, q.start.y]) > 1e-6;
+  const joins = (p, q) => { if (apart(p, q)) return false; const m = Math.max(tread(p), tread(q)) * 5; return p.x1 - m < q.x2 && q.x1 - m < p.x2 && p.y1 - m < q.y2 && q.y1 - m < p.y2; };
   const left = [...stairs], runs = [];
   while (left.length) {
     const group = [left.shift()];
@@ -156,7 +158,7 @@ export function toMetres(plan) {
     splits: (plan.splits ?? []).map((l) => ({ id: l.id, x1: X(l.x1), z1: Z(l.y1), x2: X(l.x2), z2: Z(l.y2), len: wallLength(l) * k, t: CELL })).filter((l) => l.len > 0.1),
     furniture: plan.furniture ? plan.furniture.map((f) => ({ ...f, x: X(f.x), z: Z(f.y) })) : null,
     areas: (plan.areas ?? []).map((g) => ({ ...g, x1: X(g.x1), x2: X(g.x2), z1: Z(g.y1), z2: Z(g.y2) })),
-    printedSizes: Boolean(plan.printedSizes), fromPlan: (x, y) => ({ x: X(x), z: Z(y) }),
+    printedSizes: Boolean(plan.printedSizes), drawn: Boolean(plan.drawn), fromPlan: (x, y) => ({ x: X(x), z: Z(y) }),
     toPlan: (x, z) => ({ x: (x - pad) / k + b.x1, y: (z - pad) / k + b.y1 }),
   };
 }

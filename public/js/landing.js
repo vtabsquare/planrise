@@ -1,16 +1,16 @@
-// The landing page after signing in: what the app does, which plans work, how AI helps, and two ways to begin.
+// The landing page after signing in: what the app does, which plans work, how AI helps, and four ways to begin.
 import { guideHtml } from './guide.js';
 const $ = (id) => document.getElementById(id);
 const IDEAS = [['3 bedrooms, two floors', 'A 3-bedroom house, 30 x 40 feet, two floors, with parking and a garden'], ['2 bedrooms, one floor', 'A 2-bedroom house, 30 x 45 feet, one floor, with parking'], ['5 bedrooms with a study', 'A 5-bedroom house, three floors, with a garden and a study']];
 
-export function createLanding({ choose, sample, blank, project, carryOn, create }) {
-  let on = true, ai = false, busy = false; const under = () => [$('stage'), $('panel')];
+export function createLanding({ choose, sample, blank, project, carryOn, create, photos }) {
+  let on = true, ai = false, busy = false; const under = () => [$('stage'), $('panel'), $('photoPanel')];
   const say = (text) => { $('homeError').textContent = text; if (text) $('homeError').scrollIntoView({ block: 'nearest' }); };
   const label = () => { $('createGo').firstElementChild.textContent = ai ? 'Create with AI' : 'Create home'; };
   $('homeGuide').innerHTML = guideHtml();
   $('homeFile').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) choose(f); };
   for (const id of ['homeSample', 'homeSketch']) $(id).onclick = () => { say(''); sample($($(id).dataset.from)); };
-  $('homeBlank').onclick = blank; $('homeProject').onclick = () => { say(''); project(); }; $('carryOn').onclick = carryOn;
+  $('homeBlank').onclick = blank; $('homePhotos').onclick = () => { say(''); photos(); }; $('homeProject').onclick = () => { say(''); project(); }; $('carryOn').onclick = carryOn;
   document.querySelectorAll('#homeNav a').forEach((a) => { a.onclick = (e) => { e.preventDefault(); if (a.hash === '#about') $('landing').scrollTop = 0; else document.querySelector(a.hash).scrollIntoView(); }; }); // the address stays free for #studio
   $('createIdeas').replaceChildren(...IDEAS.map(([name, text]) => Object.assign(document.createElement('button'), { type: 'button', textContent: name, onclick() { $('createText').value = text; $('createText').focus(); } })));
   $('createText').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('createForm').requestSubmit(); } };

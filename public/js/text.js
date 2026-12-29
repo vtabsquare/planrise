@@ -87,7 +87,7 @@ export function applyText(plan, items) {
   items = items.map((i) => { if (!/^\W*(EN[\s-]?SUITE|FAMILY|MASTER|GUEST|PRIMARY)\W*$/i.test(i.text)) return i; const b = items.find((q) => /^\W*BATH(ROOM)?\W*$/i.test(q.text) && q.y > i.y && q.y - i.y < 0.7 / plan.mPerPx && Math.abs(q.x - i.x) < 0.8 / plan.mPerPx); return b ? { ...i, text: `${i.text} ${b.text}`, with: b } : i; }); items = items.filter((i) => !items.some((q) => q.with === i));
   const geo = toMetres(plan), { grid, rooms } = findRooms(geo), k = plan.mPerPx;
   const roomAt = (x, y) => { const p = geo.fromPlan(x, y), i = Math.floor(p.x / CELL), j = Math.floor(p.z / CELL); return i < 0 || j < 0 || i >= grid.cols || j >= grid.rows ? null : rooms.find((r) => r.id === grid.cells[j * grid.cols + i]) ?? null; };
-  const areas = (plan.areas ?? []).map((g) => ({ ...g })), found = new Map(), votes = [], outer = outerSize(plan);
+  const areas = (plan.areas ?? []).map((g) => ({ ...g })), found = new Map(), votes = [], pairs = [], outer = outerSize(plan);
   for (const it of items) {
     const room = roomAt(it.x, it.y), size = readSizes(it.text), name = roomName(it.text);
     if (room) {
@@ -100,6 +100,7 @@ export function applyText(plan, items) {
         const xs = room.cells.map((c) => c % grid.cols), zs = room.cells.map((c) => Math.floor(c / grid.cols)), span = (l) => (l.reduce((m, v) => Math.max(m, v), 0) - l.reduce((m, v) => Math.min(m, v), Infinity) + 1.5) * CELL / k;
         const w = span(xs), h = span(zs);
         for (const [a, b] of [size, [size[1], size[0]]]) { const s = a / w, u = b / h; if (Math.max(s, u) / Math.min(s, u) < 1.15) { votes.push({ s: Math.sqrt(s * u), weight: 2 }); break; } }
+        pairs.push([size, [size[1], size[0]]].map(([a, b]) => b / h / (a / w)).sort((p, q) => Math.abs(Math.log(p)) - Math.abs(Math.log(q)))[0]);
       }
     } else if (areas.some((g) => it.x > g.x1 && it.x < g.x2 && it.y > g.y1 && it.y < g.y2)) {
       const g = areas.find((q) => it.x > q.x1 && it.x < q.x2 && it.y > q.y1 && it.y < q.y2);
@@ -130,7 +131,7 @@ export function applyText(plan, items) {
   // Two rooms with one printed name get a number.
   for (const l of labels) { const same = labels.filter((q) => q.name === l.name); if (l.name && l.type !== 'storage' && same.length > 1) same.slice(1).forEach((q, i) => { let n = i + 2; while (labels.some((v) => v.name === `${l.name} ${n}`)) n++; q.name = `${l.name} ${n}`; }); }
   const next = { ...plan, rooms: labels, mPerPx: scaleRead ? best.s : k };
-  return { plan: { ...next, ...stairsAndGarage(next, items), areas, rooms: labels, mPerPx: scaleRead ? best.s : plan.mPerPx, scaleSet: scaleRead, printedSizes: labels.some((l) => l.sized) }, named, scaleRead };
+  return { plan: { ...next, ...stairsAndGarage(next, items), areas, rooms: labels, mPerPx: scaleRead ? best.s : plan.mPerPx, scaleSet: scaleRead, printedSizes: labels.some((l) => l.sized) }, named, scaleRead, votes, pairs };
 }
 
 // "UP" marks where stairs start; stairs marked only "DN" lead to the floor below. A wide gap in a garage's outside wall is its door.

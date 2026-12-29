@@ -1,14 +1,16 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PlanRise: floor plan to 3D</title>
+<title>VTAB SpaceWalk — Floor plan to 3D</title>
 <meta name="description" content="Turn a floor plan into a 3D home you can walk through.">
-<meta name="theme-color" content="#ffffff">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23143f38'/><path fill='%23e3b965' d='M5 11 16 4.5v11L5 22z'/><path fill='%23fff' d='M16 4.5 27 11v11l-4-2.4v-6l-3.6-2.1v6L16 15.5z'/><path fill='none' stroke='%23e3b965' stroke-width='1.8' stroke-linejoin='round' d='M5 22l11 6.5L27 22'/></svg>">
+<meta name="theme-color" content="#07090f">
+<link rel="icon" type="image/svg+xml" href="img/logo.svg">
+<script src="js/theme.js"></script>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="capture.css">
+<link rel="stylesheet" href="spacewalk-ui.css">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
 <body class="studio" data-step="edit" data-page="wait">
@@ -48,6 +50,7 @@
   <symbol id="i-close" viewBox="0 0 20 20"><path d="M5 5l10 10M15 5L5 15"/></symbol>
   <symbol id="i-spark" viewBox="0 0 20 20"><path d="M9 3l1.600 4.400L15 9l-4.400 1.600L9 15l-1.600-4.400L3 9l4.400-1.600zM15.500 13l.8 1.700 1.700.8-1.700.8-.8 1.700-.8-1.700-1.700-.8 1.700-.8z"/></symbol><symbol id="i-send" viewBox="0 0 20 20"><path d="M3 10L17 3l-4 14-3.500-5.500zM17 3l-7.500 8.500"/></symbol>
   <symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 20 20"><path d="M10 2.500a2.500 2.500 0 0 1 2.500 2.500v4.500a2.500 2.500 0 0 1-5 0V5A2.500 2.500 0 0 1 10 2.500zM5 9.500a5 5 0 0 0 10 0M10 14.500V17.500M7 17.500h6"/></symbol>
   <symbol id="i-minus" viewBox="0 0 20 20"><path d="M4 10h12"/></symbol>
   <symbol id="i-plan" viewBox="0 0 20 20"><path d="M3 3h14v14h-5M3 3v14h4M3 10h6M11 3v5"/></symbol>
   <symbol id="i-panel" viewBox="0 0 20 20"><path d="M3 6h7M14 6h3M3 14h3M10 14h7"/><circle cx="12" cy="6" r="2"/><circle cx="8" cy="14" r="2"/></symbol>
@@ -67,7 +70,7 @@
 </defs></svg>
 
 <header class="top">
-  <button class="brand" id="goHome" title="Go to the start page"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#143f38"/><path fill="#e3b965" d="M5 11 16 4.5v11L5 22z"/><path fill="#fff" d="M16 4.5 27 11v11l-4-2.4v-6l-3.6-2.1v6L16 15.5z"/><path fill="none" stroke="#e3b965" stroke-width="1.8" stroke-linejoin="round" d="M5 22l11 6.5L27 22"/></svg><b>PlanRise</b></button>
+  <button class="brand sw-brand-lockup" id="goHome" title="Go to the start page"><img class="sw-emblem" src="img/logo.svg" alt=""><span class="sw-brand-text"><b class="sw-brand-name">SpaceWalk</b><span class="sw-company"><img class="sw-crest" src="img/vtab-crest.png" alt="">VTAB PRESENCE</span></span></button>
   <button id="homeButton" title="Back to the start page"><svg aria-hidden="true"><use href="#i-home"/></svg><span>Home</span></button>
   <nav id="homeNav" aria-label="On this page"><a href="#about">About</a><a href="#plansWork">Which plans work</a><a href="#aiHelps">How AI helps</a></nav>
   <input id="projectName" type="text" maxlength="60" aria-label="Project name" spellcheck="false">
@@ -77,6 +80,7 @@
   <button id="refineCapture" hidden><svg aria-hidden="true"><use href="#i-orbit"/></svg><span>Refine scan</span></button>
   <button id="openImport" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#i-upload"/></svg><span>Import plan</span></button>
   <button class="primary" id="openExport" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#i-save"/></svg><span>Export</span></button>
+  <button type="button" class="sw-theme-toggle" aria-label="Switch to light theme" aria-pressed="true" title="Switch to white theme"><span class="sw-theme-track"><span class="sw-theme-thumb" aria-hidden="true"></span><span class="sw-theme-icon sw-icon-sun" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/></svg></span><span class="sw-theme-icon sw-icon-moon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20.2 14.8A8.5 8.5 0 0 1 9.2 3.8a8.5 8.5 0 1 0 11 11z"/></svg></span></span></button>
   <button class="avatar" id="openAccount" aria-haspopup="true" aria-expanded="false" hidden></button>
 </header>
 
@@ -110,22 +114,36 @@
 
 <main id="landing" class="page">
   <section class="hero" id="about">
-    <h1>Walk through a home before it is built</h1>
-    <p class="lead">PlanRise turns a picture of a floor plan into a 3D home. Change its rooms and furniture, estimate the cost, and walk inside. No plan yet? Describe the home you want.</p>
-    <button id="homeCapture"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M3 12 6 8h5l2-3h6l2 3h6l2 4v12H3z"/><circle cx="16" cy="16" r="5"/></svg><span><strong>Scan a home in 360°</strong><small>Guided camera or house video</small></span><span aria-hidden="true">→</span></button>
+    <div class="sw-hero-badge"><img src="img/logo.svg" alt="SpaceWalk emblem"><span>VTAB SpaceWalk Studio</span></div>
+    <h1>Walk through a home <span class="sw-hero-accent">before it is built.</span></h1>
+    <p class="lead">VTAB SpaceWalk turns a picture of a floor plan into a 3D home. Change its rooms and furniture, estimate the cost, and walk inside. No plan yet? Describe the home you want.</p>
     <div class="ways">
       <div class="way">
-        <label class="drop" id="homeDrop"><input type="file" id="homeFile" accept="image/png,image/jpeg,image/webp,image/avif,image/svg+xml,video/*,.mp4,.mov,.webm"><svg aria-hidden="true"><use href="#i-upload"/></svg><strong>Upload a floor plan or house video</strong><span>Choose a file or drop it here</span><span>PNG, JPG, SVG, MP4, MOV or WebM</span></label>
+        <label class="drop" id="homeDrop"><input type="file" id="homeFile" accept="image/png,image/jpeg,image/webp,image/avif,image/svg+xml,video/*,.mp4,.mov,.webm"><svg aria-hidden="true"><use href="#i-upload"/></svg><strong>Upload a floor plan</strong><span>Choose a picture or drop it here</span><span>PNG, JPG, WebP, AVIF or SVG</span></label>
+        <div class="wayNote">
         <label class="check" id="homeAiRow" hidden><input type="checkbox" id="homeAi"> <span>Let AI fix what is missed. If a plan scores under 85%, its picture is sent to Google, which may use it to improve its products. Turn this off for confidential plans.</span></label>
         <p class="note" id="homePrivacy">Your plan is read on this device and is not uploaded.</p>
+        </div>
       </div>
       <form class="way" id="createForm">
+        <div class="wayMain">
         <label for="createText"><svg aria-hidden="true"><use href="#i-spark"/></svg><strong>Create with AI</strong></label>
         <textarea id="createText" rows="4" maxlength="600" placeholder="Describe the home you want: rooms, floors, plot size, parking, garden"></textarea>
         <div class="ideas" id="createIdeas"></div>
+        </div>
         <button class="primary" id="createGo"><span>Create home</span></button>
         <p class="note" id="createNote"></p>
       </form>
+      <div class="way" id="photoWay">
+        <div class="drop"><svg aria-hidden="true"><use href="#i-photo"/></svg><strong>Build from photos</strong><span>Add photos of every room and answer a few questions. The blueprint is drawn while you answer.</span></div>
+        <button class="primary" id="homePhotos">Start with photos</button>
+        <p class="note">No drawing needed. Works for homes with several floors too. <button type="button" class="link openRules">How to take and name the photos</button></p>
+      </div>
+      <div class="way" id="videoWay">
+        <div class="drop"><svg aria-hidden="true"><use href="#i-video"/></svg><strong>Build from video</strong><span id="videoLead">Film a room while you turn slowly. The app finds its walls, doors and windows and draws it.</span></div>
+        <button class="primary" id="homeCapture">Start with video</button>
+        <p class="note"><span id="videoRule">One video for each room.</span> MP4, MOV or WebM, up to 3 minutes.</p>
+      </div>
     </div>
     <p class="error" id="homeError" role="alert"></p>
     <div class="other"><button id="carryOn" hidden><svg aria-hidden="true"><use href="#i-back"/></svg><span></span></button><button id="homeSample" data-from="sampleHome"><svg aria-hidden="true"><use href="#i-plan"/></svg>Try a sample home</button><button id="homeSketch" data-from="sampleSketch"><svg aria-hidden="true"><use href="#i-fix"/></svg>Try a sample sketch</button><button id="homeBlank"><svg aria-hidden="true"><use href="#i-wall"/></svg>Draw from scratch</button><button id="homeProject"><svg aria-hidden="true"><use href="#i-open"/></svg>Open a saved project</button></div>
@@ -133,9 +151,9 @@
   <section class="part">
     <h2>From a flat plan to a home you can walk through</h2>
     <div class="steps">
-      <figure><img src="img/step-plan.jpg" alt="A floor plan with its walls, doors and rooms marked" width="800" height="520" loading="lazy"><figcaption><strong>2D plan</strong>Walls, doors, windows, stairs and rooms are found for you. Click anything to move, change or remove it.</figcaption></figure>
-      <figure><img src="img/step-3d.jpg" alt="The same home in 3D, seen from above with furniture" width="800" height="520" loading="lazy"><figcaption><strong>3D view</strong>See every floor with furniture, change floors and wall colours, and estimate the building cost.</figcaption></figure>
-      <figure><img src="img/step-walk.jpg" alt="Standing inside a room of the same home" width="800" height="520" loading="lazy"><figcaption><strong>Walkthrough</strong>Walk from room to room and up the stairs, or play a guided tour and save it as a video.</figcaption></figure>
+      <figure><div class="sw-step-media"><span class="sw-step-num">01</span><img src="img/step-plan.jpg" alt="A floor plan with its walls, doors and rooms marked" width="800" height="520" loading="lazy"></div><figcaption><strong>2D plan</strong>Walls, doors, windows, stairs and rooms are found for you. Click anything to move, change or remove it.</figcaption></figure>
+      <figure><div class="sw-step-media"><span class="sw-step-num">02</span><img src="img/step-3d.jpg" alt="The same home in 3D, seen from above with furniture" width="800" height="520" loading="lazy"></div><figcaption><strong>3D view</strong>See every floor with furniture, change floors and wall colours, and estimate the building cost.</figcaption></figure>
+      <figure><div class="sw-step-media"><span class="sw-step-num">03</span><img src="img/step-walk.jpg" alt="Standing inside a room of the same home" width="800" height="520" loading="lazy"></div><figcaption><strong>Walkthrough</strong>Walk from room to room and up the stairs, or play a guided tour and save it as a video.</figcaption></figure>
     </div>
   </section>
   <section class="part tint" id="plansWork">
@@ -155,16 +173,39 @@
     </div>
     <p class="note">AI can make mistakes. Compare the result with your plan before you rely on it.</p>
   </section>
+  <footer class="sw-footer">
+    <div class="sw-brand-lockup sw-footer-brand"><img class="sw-emblem" src="img/logo.svg" alt=""><span class="sw-brand-text"><strong class="sw-brand-name">SpaceWalk</strong><span class="sw-company"><img class="sw-crest" src="img/vtab-crest.png" alt="">VTAB PRESENCE</span></span></div>
+    <span>SpaceWalk by VTAB Square</span>
+  </footer>
 </main>
 
+<aside id="photoPanel" aria-label="Build from photos">
+  <header><h2>Build from photos</h2><small id="talkCount"></small><button class="plain" id="talkUndo" aria-label="Take back the last answer" title="Take back the last answer"><svg aria-hidden="true"><use href="#i-undo"/></svg></button><button class="plain" id="talkBig" aria-pressed="false" aria-label="Make the chat bigger" title="Make the chat bigger"><svg aria-hidden="true"><use href="#i-fit"/></svg></button><button id="talkDetails"><svg aria-hidden="true"><use href="#i-panel"/></svg><span>Details</span></button></header>
+  <div id="shotsBox"><label id="shotAdd"><input type="file" id="shotFile" accept="image/*" multiple><svg aria-hidden="true"><use href="#i-photo"/></svg><span>Add photos</span></label><div id="shots"></div></div>
+  <button type="button" class="link openRules" id="shotsHelp"><svg aria-hidden="true"><use href="#i-help"/></svg>How to take and name the photos</button>
+  <label class="check" id="shotsAiRow" hidden><input type="checkbox" id="shotsAi" checked> <span>Let AI look at the photos and find sizes, windows and doors. They are sent to Google<span class="more">, which may use them to improve its products. Turn this off for private photos</span>.</span></label>
+  <p class="note" id="shotsPrivacy">Your photos stay on this device.</p>
+  <div id="talkFlow"><div id="talkLog" role="log" aria-live="polite"></div>
+  <div id="talkAsk"></div></div>
+  <p id="talkNote" role="status"></p>
+  <div id="talkHeld" aria-label="Photos of this room"></div>
+  <form id="talkForm"><label id="talkAttach" for="shotFile" title="Add a photo"><svg aria-hidden="true"><use href="#i-photo"/></svg></label><textarea id="talkText" rows="1" maxlength="4000" aria-label="Your answer"></textarea><button type="button" id="talkMic" aria-pressed="false" aria-label="Speak your answer" title="Speak your answer"><svg aria-hidden="true"><use href="#i-mic"/></svg></button><button class="primary" id="talkSend" aria-label="Send"><svg aria-hidden="true"><use href="#i-send"/></svg></button></form>
+</aside>
+<dialog id="shotDialog" aria-labelledby="shotTitle"><header><h2 id="shotTitle">Photo</h2><button class="plain" data-close aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button></header>
+  <img id="shotLarge" alt="The photo, enlarged">
+  <label>Room<select id="shotRoom"></select></label>
+  <button class="danger" id="shotRemove"><svg aria-hidden="true"><use href="#i-bin"/></svg>Remove this photo</button>
+</dialog>
+
 <aside id="panel" aria-label="Details">
+  <section id="talkAgain" class="in2d" hidden><button class="primary" id="talkOpen"><svg aria-hidden="true"><use href="#i-photo"/></svg>Back to the questions</button></section>
   <button class="plain" id="closePanel" aria-label="Close details"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
   <section id="sampleNote" class="in3d" hidden><h2>This is a sample home</h2><p class="note">Import your own floor plan to see it in 3D.</p><button class="primary" id="sampleImport"><svg aria-hidden="true"><use href="#i-upload"/></svg>Import plan</button></section>
   <section id="verdict" class="in2d" role="status"><div class="scoreRow"><strong id="verdictTitle"></strong><b id="score"></b></div><div id="scoreBar" aria-hidden="true"><i></i></div><p id="message"></p><div id="missing"><h3>Still missing</h3><ul id="reasons"></ul></div><div id="fixes" hidden><h3 id="fixesTitle"></h3><ul id="fixList"></ul><div class="row"><button class="primary" id="fixKeep">Keep</button><button id="fixUndo"><svg aria-hidden="true"><use href="#i-undo"/></svg>Undo all</button></div></div><p class="note" id="fixNote"></p><button id="fixNow"><svg aria-hidden="true"><use href="#i-spark"/></svg>Fix with AI</button><button class="link" id="verdictGuide">See which plans work</button></section>
   <section id="selected" hidden></section>
   <section><h2>This home</h2><dl id="facts"></dl><button id="openCost" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#i-cost"/></svg><span>Estimate the cost</span></button><button class="primary in3d" id="openTour" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#i-play"/></svg>Guided walkthrough</button><div class="row in3d"><button id="photo"><svg aria-hidden="true"><use href="#i-photo"/></svg>Picture</button><button id="record"><svg aria-hidden="true"><use href="#i-video"/></svg>Video</button></div></section>
   <details class="in2d"><summary>This floor</summary><div class="fold">
-    <div class="row"><label>Name<input id="floorName" type="text" maxlength="30"></label><label>Wall height (m)<input id="wallHeight" type="number" min="2.3" max="6" step="0.05"></label></div>
+    <div class="row"><label>Name<input id="floorName" type="text" maxlength="30"></label><label>Wall height (<span class="unit">ft</span>)<input id="wallHeight" type="number" min="2.3" max="6" step="0.05"></label></div>
     <div class="row" id="alignRow"><button id="floorAlign">Line up</button><button id="floorAuto">Line up for me</button></div>
     <p class="note" id="stairsNote"></p>
     <div class="row three"><button id="floorUp">Move up</button><button id="floorDown">Move down</button><button id="floorDelete" class="danger">Remove</button></div>
@@ -172,7 +213,7 @@
   </div></details>
   <details id="scalePanel" class="in2d"><summary>Real size</summary><div class="fold">
     <p id="sizeNote"></p>
-    <div class="row"><label>Width (m)<input id="planW" type="number" min="1" max="200" step="0.01"></label><label>Depth (m)<input id="planH" type="number" min="1" max="200" step="0.01"></label></div>
+    <div class="row"><label>Width (<span class="unit">ft</span>)<input id="planW" type="number" min="1" max="200" step="0.01"></label><label>Depth (<span class="unit">ft</span>)<input id="planH" type="number" min="1" max="200" step="0.01"></label></div>
     <p class="note">Outer wall to outer wall. Changing one updates the other.</p>
   </div></details>
   <details class="in3d" open><summary>Materials</summary><div class="fold">
@@ -205,7 +246,7 @@
     <button class="item" id="sampleSketch" data-sample="samples/sketch.svg"><svg aria-hidden="true"><use href="#i-fix"/></svg><span><strong>Try a simple line sketch</strong><small>A sample drawn with thin lines</small></span></button>
     <button class="item" id="blank"><svg aria-hidden="true"><use href="#i-wall"/></svg><span><strong>Draw from scratch</strong><small>Start with an empty sheet</small></span></button>
     <button class="item" id="studioCapture"><svg aria-hidden="true"><use href="#i-orbit"/></svg><span><strong>Guided 360° capture</strong><small>Camera, video or review a scan</small></span></button>
-    <button class="item" id="openProject"><svg aria-hidden="true"><use href="#i-open"/></svg><span><strong>Open a saved project</strong><small>A PlanRise project file</small></span></button>
+    <button class="item" id="openProject"><svg aria-hidden="true"><use href="#i-open"/></svg><span><strong>Open a saved project</strong><small>A SpaceWalk project file</small></span></button>
     <button class="item" id="previous" hidden><svg aria-hidden="true"><use href="#i-back"/></svg><span><strong>Go back to the previous project</strong><small>The one you had open before this</small></span></button>
   </div>
   <input type="file" id="projectFile" accept=".json" hidden>
@@ -224,6 +265,10 @@
 <dialog id="sheetsDialog" class="sheets"><header><h2 id="sheetsTitle"></h2><button class="plain" data-close aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button></header>
   <p class="note" id="sheetsHint">Click the plans from the bottom floor up: first the ground floor, then the first floor, and so on. Scroll to zoom in, and drag to move.</p>
   <div id="sheetList"></div><div class="row"><button id="sheetsClear"><svg aria-hidden="true"><use href="#i-back"/></svg>Clear choices</button><button class="primary" id="sheetsAll" disabled><svg aria-hidden="true"><use href="#i-floors"/></svg><span></span></button></div>
+</dialog>
+<dialog id="checkDialog" class="sheets planCheck" aria-labelledby="checkTitle"><header><h2 id="checkTitle">Plan check</h2><button class="plain" data-close aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button></header>
+  <p class="note key"><span style="--c:var(--yes)">Sure</span><span style="--c:#1f6fd1">Repaired</span><span style="--c:#d9660a">Please confirm</span><span class="zoomer" id="checkZoom"></span></p>
+  <div id="checkBody"><div class="frame" id="checkFrame"></div><div id="checkList"></div></div><div class="row"><button class="primary" id="checkGo" disabled><svg aria-hidden="true"><use href="#i-yes"/></svg><span></span></button></div>
 </dialog>
 <dialog id="exportDialog"><header><h2>Export</h2><button class="plain" data-close aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button></header>
   <div class="items">
@@ -244,14 +289,19 @@
   <div class="columns" id="guideColumns"></div>
   <p class="note">Your plan is in the last column? You can still use it: open it, then trace over it with the Wall tool.</p>
 </dialog>
+<dialog id="rulesDialog" class="wide" aria-labelledby="rulesTitle"><header><h2 id="rulesTitle">Before you add photos</h2><button class="plain" data-close aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button></header>
+  <p class="note">Two minutes of care here gives a much better plan.</p>
+  <div id="rulesBody"></div>
+  <div class="rulesEnd"><label class="check"><input type="checkbox" id="rulesSkip"> <span>Do not show this again when I start</span></label><button class="primary" data-close>Got it, continue</button></div>
+</dialog>
 <div id="accountMenu" class="menu" hidden><p><strong id="meName"></strong><small id="meRole"></small></p><button class="item" id="openUsers"><svg aria-hidden="true"><use href="#i-people"/></svg>Manage users</button><button class="item" id="openMemory"><svg aria-hidden="true"><use href="#i-spark"/></svg>AI and memory</button><button class="item" id="openPassword"><svg aria-hidden="true"><use href="#i-key"/></svg>Change password</button><button class="item" id="signOut"><svg aria-hidden="true"><use href="#i-out"/></svg>Sign out</button></div>
-<dialog id="memoryDialog" class="page"><div class="bar"><span class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#143f38"/><path fill="#e3b965" d="M5 11 16 4.5v11L5 22z"/><path fill="#fff" d="M16 4.5 27 11v11l-4-2.4v-6l-3.6-2.1v6L16 15.5z"/><path fill="none" stroke="#e3b965" stroke-width="1.8" stroke-linejoin="round" d="M5 22l11 6.5L27 22"/></svg><b>PlanRise</b></span><button data-close>Back to studio</button></div>
+<dialog id="memoryDialog" class="page"><div class="bar"><span class="brand sw-brand-lockup"><img class="sw-emblem" src="img/logo.svg" alt=""><span class="sw-brand-text"><b class="sw-brand-name">SpaceWalk</b><span class="sw-company"><img class="sw-crest" src="img/vtab-crest.png" alt="">VTAB PRESENCE</span></span></span><div class="sw-bar-actions"><button type="button" class="sw-theme-toggle" aria-label="Switch to light theme" aria-pressed="true" title="Switch to white theme"><span class="sw-theme-track"><span class="sw-theme-thumb" aria-hidden="true"></span><span class="sw-theme-icon sw-icon-sun" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/></svg></span><span class="sw-theme-icon sw-icon-moon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20.2 14.8A8.5 8.5 0 0 1 9.2 3.8a8.5 8.5 0 1 0 11 11z"/></svg></span></span></button><button data-close>Back to studio</button></div></div>
   <h1>AI and memory</h1><p class="note" id="memoryLead"></p>
   <div class="card"><label class="switch"><span>Send plans to the AI<small>Pictures of plans that need fixing go to Google Gemini. On the free plan, Google may use them to improve its products.</small></span><input type="checkbox" role="switch" id="setAutoFix"></label><label class="switch"><span>Learn from fixes<small>Small pictures of drawn symbols are kept here with their meaning and shared with everyone who can sign in.</small></span><input type="checkbox" role="switch" id="setLearn"></label></div>
   <p class="error" id="memoryError" role="alert"></p>
   <h2 id="memoryCount"></h2><div id="memoryList"></div>
 </dialog>
-<dialog id="usersDialog" class="page"><div class="bar"><span class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#143f38"/><path fill="#e3b965" d="M5 11 16 4.5v11L5 22z"/><path fill="#fff" d="M16 4.5 27 11v11l-4-2.4v-6l-3.6-2.1v6L16 15.5z"/><path fill="none" stroke="#e3b965" stroke-width="1.8" stroke-linejoin="round" d="M5 22l11 6.5L27 22"/></svg><b>PlanRise</b></span><button data-close>Back to studio</button></div>
+<dialog id="usersDialog" class="page"><div class="bar"><span class="brand sw-brand-lockup"><img class="sw-emblem" src="img/logo.svg" alt=""><span class="sw-brand-text"><b class="sw-brand-name">SpaceWalk</b><span class="sw-company"><img class="sw-crest" src="img/vtab-crest.png" alt="">VTAB PRESENCE</span></span></span><div class="sw-bar-actions"><button type="button" class="sw-theme-toggle" aria-label="Switch to light theme" aria-pressed="true" title="Switch to white theme"><span class="sw-theme-track"><span class="sw-theme-thumb" aria-hidden="true"></span><span class="sw-theme-icon sw-icon-sun" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6"/></svg></span><span class="sw-theme-icon sw-icon-moon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20.2 14.8A8.5 8.5 0 0 1 9.2 3.8a8.5 8.5 0 1 0 11 11z"/></svg></span></span></button><button data-close>Back to studio</button></div></div>
   <h1>User management</h1><p class="note" id="usersLead"></p>
   <form id="newUser" class="inline"><label>Email or user ID<input id="newName" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" required></label><label>Role<select id="newRole"><option value="member">Member</option><option value="admin">Administrator</option></select></label><button class="primary"><svg aria-hidden="true"><use href="#i-plus"/></svg>Create user</button></form>
   <p class="error" id="usersError" role="alert"></p>
@@ -261,7 +311,7 @@
 <dialog id="passwordDialog"><header><h2>Change password</h2><button class="plain" data-close aria-label="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button></header>
   <form id="passwordForm"><input type="text" id="passwordFor" autocomplete="username" hidden><label>Current password<input id="currentPassword" type="password" autocomplete="current-password" required></label><label>New password<input id="newPassword" type="password" autocomplete="new-password" minlength="10" required></label><p class="note">At least 10 characters. Other devices will be signed out.</p><p class="error" id="passwordError" role="alert"></p><button class="primary">Save password</button></form>
 </dialog>
-<dialog id="sizeDialog"><form method="dialog"><label>How long is this line in real life? (metres)<input id="realLength" type="number" min="0.1" max="200" step="0.01" required></label><div class="row"><button value="cancel" formnovalidate>Cancel</button><button value="ok" class="primary">Set size</button></div></form></dialog>
+<dialog id="sizeDialog"><form method="dialog"><label>How long is this line in real life? (<span class="unit">ft</span>)<input id="realLength" type="number" min="0.1" max="200" step="0.01" required></label><div class="row"><button value="cancel" formnovalidate>Cancel</button><button value="ok" class="primary">Set size</button></div></form></dialog>
 <div id="busy" role="status" hidden><div class="busyCard"><svg viewBox="0 0 120 84" aria-hidden="true"><path pathLength="1" d="M8 8h104v68H70M50 76H8V8M58 8v26M58 50v26M58 42H8M58 34h26M100 34h12"/></svg><span id="busyText"></span></div></div>
 <script type="module" src="js/app.js"></script>
 </body>

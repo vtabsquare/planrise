@@ -12,12 +12,13 @@ export function drawnPart(c) {
   if (p - a < s.width * 0.2 || q - b < s.height * 0.2) return { x: 0, y: 0, w: c.width, h: c.height }; const m = 6; a = Math.max(0, a - m); b = Math.max(0, b - m); p = Math.min(s.width, p + m); q = Math.min(s.height, q + m); return { x: a / k, y: b / k, w: (p - a) / k, h: (q - b) / k };
 }
 // A picture in a frame. Scroll or pinch to zoom, drag to move; a plain click calls onClick.
-function viewer(picture, onClick, onZoom) {
+// onClick gets the place in the picture; paint, if given, draws on top.
+export function viewer(picture, onClick, onZoom, paint = null) {
   const canvas = el('canvas', { className: 'look', tabIndex: 0, ariaLabel: 'Floor plan. Plus and minus zoom, arrow keys move, Enter chooses it.' }), part = drawnPart(picture), touch = new Map(); let s = 1, x = 0, y = 0, base = 1, moved = false, gap = 0;
   const size = () => [canvas.clientWidth, canvas.clientHeight];
   function draw() {
     const [W, H] = size(), r = devicePixelRatio || 1; if (!W) return; if (canvas.width !== Math.round(W * r) || canvas.height !== Math.round(H * r)) { canvas.width = Math.round(W * r); canvas.height = Math.round(H * r); }
-    const c = canvas.getContext('2d'); c.setTransform(r, 0, 0, r, 0, 0); c.clearRect(0, 0, W, H); c.imageSmoothingQuality = 'high'; c.drawImage(picture, x, y, picture.width * s, picture.height * s); onZoom(s / base); const near = s > base * 1.01; canvas.style.cursor = near ? 'grab' : 'pointer'; canvas.style.touchAction = near ? 'none' : 'pan-y'; // on a phone, a plan at its full size lets the window scroll
+    const c = canvas.getContext('2d'); c.setTransform(r, 0, 0, r, 0, 0); c.clearRect(0, 0, W, H); c.imageSmoothingQuality = 'high'; c.drawImage(picture, x, y, picture.width * s, picture.height * s); paint?.(c, s, x, y); onZoom(s / base); const near = s > base * 1.01; canvas.style.cursor = near ? 'grab' : 'pointer'; canvas.style.touchAction = near ? 'none' : 'pan-y'; // on a phone, a plan at its full size lets the window scroll
   }
   function hold() { const [W, H] = size(), lim = (v, at, len, view) => { const a = -at * s, b = view - (at + len) * s; return len * s <= view ? (a + b) / 2 : Math.min(a + 40, Math.max(b - 40, v)); }; x = lim(x, part.x, part.w, W); y = lim(y, part.y, part.h, H); }
   function fit() { const [W, H] = size(); if (!W) return; s = base = Math.min(W / part.w, H / part.h); x = y = 0; hold(); draw(); }
@@ -30,13 +31,13 @@ function viewer(picture, onClick, onZoom) {
     if (touch.size > 1) { touch.set(e.pointerId, now); const [p, q] = [...touch.values()], d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (gap) zoom(d / gap, (p[0] + q[0]) / 2, (p[1] + q[1]) / 2); gap = d; moved = true; return; }
     if (!moved && Math.hypot(now[0] - was[0], now[1] - was[1]) < 5) return; moved = true; touch.set(e.pointerId, now); x += now[0] - was[0]; y += now[1] - was[1]; hold(); draw();
   });
-  canvas.addEventListener('pointerup', (e) => { if (!touch.delete(e.pointerId)) return; gap = 0; if (!moved && !touch.size) onClick(); }); canvas.addEventListener('pointercancel', (e) => touch.delete(e.pointerId));
+  canvas.addEventListener('pointerup', (e) => { if (!touch.delete(e.pointerId)) return; gap = 0; if (!moved && !touch.size) { const [a, b] = at(e); onClick((a - x) / s, (b - y) / s); } }); canvas.addEventListener('pointercancel', (e) => touch.delete(e.pointerId));
   canvas.addEventListener('keydown', (e) => {
     const go = { ArrowLeft: [60, 0], ArrowRight: [-60, 0], ArrowUp: [0, 60], ArrowDown: [0, -60] }[e.key];
     if (e.key === 'Enter' || e.key === ' ') onClick(); else if (e.key === '+' || e.key === '=') zoom(1.4); else if (e.key === '-') zoom(1 / 1.4); else if (e.key === '0') fit(); else if (go) { x += go[0]; y += go[1]; hold(); draw(); } else return; e.preventDefault();
   });
   const watch = new ResizeObserver(() => { if (s <= base * 1.01) fit(); else { hold(); draw(); } }); watch.observe(canvas);
-  return { canvas, zoom, fit, end: () => watch.disconnect() };
+  return { canvas, zoom, fit, draw, end: () => watch.disconnect() };
 }
 // parts: one canvas per plan. storey(i): the name of the i-th floor. Resolves to the numbers of the chosen plans, lowest first, or null.
 export function pickFloors(parts, storey) {

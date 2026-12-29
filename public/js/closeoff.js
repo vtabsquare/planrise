@@ -23,7 +23,7 @@ export function closeOff(plan, labels) {
   return now;
 }
 // Straight lines that could close a gap, shortest first.
-function gaps({ walls, areas = [] }, t, k) {
+export function gaps({ walls, areas = [] }, t, k) {
   const out = [], far = 3.2 / k, near = 0.6 / k;
   const ray = (x, y, dx, dy, own) => { // to the nearest wall across the way
     let best = far; for (const w of walls) if (w !== own && upright(w) === Boolean(dx)) { const [d, a, b, m] = dx ? [(w.x1 - x) * dx, Math.min(w.y1, w.y2), Math.max(w.y1, w.y2), y] : [(w.y1 - y) * dy, Math.min(w.x1, w.x2), Math.max(w.x1, w.x2), x]; if (d > near && d < best && m > a - t * 1.5 && m < b + t * 1.5) best = d; }

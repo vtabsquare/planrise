@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyPlan, turnStairs, edgeOf } from '../public/js/model.js';
 import { runOf, readStairs, newStairs, moveStairs, fitStairs, rotateStairs, mirrorStairs, reshapeStairs, setWidth } from '../public/js/stairs.js';
-import { stack, createWalker } from '../public/js/building.js';
+import { stack, createWalker, stairRails } from '../public/js/building.js';
 import { detectPlan } from '../public/js/detect.js';
 import { raster } from './plans.js';
 
@@ -43,4 +43,13 @@ test('an L-shaped stair with a short leg is read from the picture', () => {
 });
 test('the outline of a room follows its cells', () => {
   const lines = edgeOf(new Set([11, 12, 21]), 10), length = lines.reduce((s, [a, b, c, d]) => s + c - a + d - b, 0); assert.equal(length, 8); assert.equal(lines.length, 6);
+});
+
+// A rail across the way from one step to the next closes the stairs.
+const closed = (run, grid) => { const rails = stairRails(run, grid), T = run.treads, out = [], mid = (t) => [(t.x1 + t.x2) / 2, (t.z1 + t.z2) / 2]; assert.ok(rails.length); for (let i = 0; i + 1 < T.length; i++) { const p = T[i].landing ? T[i + 1] : T[i], [a, b] = mid(p), l = T[i].landing ? T[i] : T[i + 1].landing ? T[i + 1] : null, [c, d] = l ? [p.along ? a : (l.x1 + l.x2) / 2, p.along ? (l.z1 + l.z2) / 2 : b] : mid(T[i + 1]); for (const r of rails) { const e = 1e-6, across = r.x1 === r.x2 ? (a - r.x1) * (c - r.x1) < 0 && Math.min(b, d) > r.z1 - e && Math.max(b, d) < r.z2 + e : (b - r.z1) * (d - r.z1) < 0 && Math.min(a, c) > r.x1 - e && Math.max(a, c) < r.x2 + e; if (across) out.push(i); } } return out; };
+test('no rail stands across the way up, and the gap between two flights keeps its rail', () => {
+  for (const shape of ['straight', 'l', 'u']) for (let turns = 0; turns < 4; turns++) for (const flip of [false, true]) for (const wide of [null, 45]) {
+    const p = room(), id = newStairs(p, shape, { x: 225, y: 200 }, { x: 225, y: 200 }, true); for (let i = 0; i < turns; i++) rotateStairs(p, id); if (flip) mirrorStairs(p, id); if (wide) setWidth(p, id, wide);
+    const L = stack([p, { ...room(), align: { x: 0, y: 0, bx: 0, by: 0 } }])[0]; assert.deepEqual(closed(L.runs[0], L.grid), [], `${shape} ${turns} ${flip} ${wide}`);
+  }
 });

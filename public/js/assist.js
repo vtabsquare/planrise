@@ -1,5 +1,6 @@
 // The AI side of the app: fixing what a reading missed, remembering symbols, and the chat. Everything here also works,
 // in a smaller way, without an AI key: remembered symbols are recognised on this device, and simple requests are understood.
+import { prover, provesOpen, removable } from './proof.js';
 import { mergeAi, toMetres } from './model.js';
 import { describe, layoutOf, metreFrame, pictureFrame, placeIn, run, tidyNames } from './agent.js';
 import { stack } from './building.js';
@@ -53,6 +54,14 @@ export async function improve({ plan, image, missing, ai, pixelsOf, signal, plac
   const start = quick(plan), steady = (next, before, action) => { // no change may make the reading worse
     const a = quick(before), b = quick(next); if (b.score < a.score) return 'It would make the plan worse.'; if (/stairs$/.test(action.do) && !stairsFit(next, before)) return 'The stairs already lead to the next floor better than that.'; if (action.do === 'remove' && b.L.rooms.length < a.L.rooms.length && a.L.rooms.length < 12 && a.L.rooms.every((r) => r.area > 1.5)) return 'It would open up a closed room.'; return null;
   };
+  // The AI may only add a wall where something is drawn, and never take away one that is plainly there.
+  let pic = null; const proven = (next, before, action) => {
+    pic ??= prover(pixelsOf(image).pixels, plan); const has = (p, w) => p.walls.some((q) => q.id === w.id);
+    if (next.walls.some((w) => !has(before, w) && provesOpen(pic.look(w)))) return 'The picture shows nothing drawn there.';
+    if (action.do === 'remove' && before.walls.some((w) => !has(next, w) && !removable(pic, before, w))) return 'The picture shows lines there, so remove it yourself if it is not a wall.';
+    if (action.do === 'set_size' && before.scaleSet) return 'The size is already known.';
+    return steady(next, before, action);
+  };
   // What earlier plans have taught comes first, on this device.
   let known = [];
   if (start.L.rooms.length > 1) try {
@@ -71,7 +80,7 @@ export async function improve({ plan, image, missing, ai, pixelsOf, signal, plac
       const text = `${place ? `${place}\n` : ''}Plan data (thousandths of the picture; walls [id,x1,y1,x2,y2], openings [id,type,x,y,width in metres], stairs [id,x1,y1,x2,y2,way it climbs on the page,place in climbing order], furniture is not listed):\n${JSON.stringify(describe(now, null, frame))}\n\nMissing according to the program:\n${missing.map((m) => `- ${m.text}`).join('\n') || '- nothing certain'}`;
       const answer = await send('api/ai/fix', { text, pictures: [{ caption: 'Picture 1: the floor plan', mimeType: 'image/jpeg', data: jpeg(image, 1200, (x, k, c) => x.drawImage(image, 0, 0, c.width, c.height)) }, { caption: 'Picture 2: what was found', mimeType: 'image/jpeg', data: overlay(image, now) }, ...examples.map((e) => ({ caption: `Known symbol: ${PIECES[e.value][0]} (${e.value}), back at the top`, mimeType: 'image/png', data: e.image.split(',')[1] }))] }, signal);
       alerts = (Array.isArray(answer.warnings) ? answer.warnings : []).filter((t) => typeof t === 'string' && t.trim()).slice(0, 4).map((t) => t.replace(/[<>\u0000-\u001f]/g, ' ').trim().slice(0, 160));
-      say('Checking each fix'); const r = await run(now, tidyNames(placeIn(answer.changes, frame), quick(now).L), { keep: steady, pause: breathe }); now = r.plan; done.push(...r.done.map((d) => ({ ...d, by: 'ai' }))); refused.push(...r.refused);
+      say('Checking each fix'); const r = await run(now, tidyNames(placeIn(answer.changes, frame), quick(now).L), { keep: proven, pause: breathe }); now = r.plan; done.push(...r.done.map((d) => ({ ...d, by: 'ai' }))); refused.push(...r.refused);
       if (r.refused.some((q) => /stairs$/.test(q.action?.do))) alerts = alerts.filter((t) => !/stair|flight/i.test(t)); // the ones there were checked and are better
       if (!r.done.length) { const why = [...new Set(r.refused.map((q) => q.why))].slice(0, 2).join(' '); note = r.refused.length ? `The AI suggested ${r.refused.length} ${r.refused.length === 1 ? 'change' : 'changes'}, but none fitted this plan, so it was left as it was. ${why}` : 'The AI compared the plan with your picture and found nothing to change.'; }
     }

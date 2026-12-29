@@ -1,0 +1,12 @@
+// How far a room draft can be trusted, from 0 to 1, without any AI. Every room has a way in, so one without a door is never certain. A good draft is not sent to the AI at all.
+const part = (v) => Math.max(0, Math.min(1, Number.isFinite(v) ? v : 0)), mean = (l) => (l.length ? l.reduce((s, v) => s + v, 0) / l.length : 0);
+const WEIGHTS = { coverage: 0.25, frames: 0.2, geometry: 0.25, openings: 0.2, turn: 0.1 };
+export function scoreDraft({ shots = [], geometry = null, openings = [], pose = null, voiceClues = 0 }) {
+  const has = (i) => Boolean(shots[i]), share = (l) => l.filter(has).length / l.length, range = (a) => Array.from({ length: 8 }, (_, i) => a + i), seen = shots.filter(Boolean);
+  const clear = (q) => (q.quality ? part(q.quality.sharpness / 40) * part(1.4 - q.quality.clipped * 2) : 1) * (q.warning ? 0.4 : 1), found = geometry && geometry.source !== 'default';
+  const parts = { coverage: 0.6 * share(range(0)) + 0.25 * share(range(16)) + 0.15 * share(range(8)), frames: seen.length ? mean(seen.map(clear)) : 0, geometry: found ? part(geometry.confidence) : 0, openings: openings.length ? part(mean(openings.map((o) => o.conf ?? 0.5)) + (openings.some((o) => o.type !== 'window') ? 0.1 : -0.1)) : 0.2, turn: part((pose?.loopClosed ? 0.7 + 0.3 * part(pose.confidence) : 0) + (voiceClues ? 0.4 : 0)) }, reasons = [];
+  if (parts.coverage < 0.8) reasons.push('Some directions are missing.'); if (parts.frames < 0.6) reasons.push('Some views are blurry or badly lit.'); if (!found) reasons.push('The floor and ceiling lines were not found.'); else if (parts.geometry < 0.7) reasons.push('The floor and ceiling lines do not agree everywhere.'); if (!openings.length) reasons.push('No door or window was found.'); else if (parts.openings < 0.7) reasons.push('Some doors or windows are doubtful.'); if (!pose?.loopClosed) reasons.push('No full turn was recognised.');
+  const way = openings.some((o) => o.type !== 'window'); if (openings.length && !way) reasons.push('No door was found.');
+  const perWall = [0, 1, 2, 3].map((s) => { const own = openings.filter((o) => o.side === s), views = [s * 2, 8 + s * 2, 16 + s * 2].filter(has).map((i) => clear(shots[i])); return Math.round(100 * part(0.6 * (views.length ? (mean(views) * views.length) / 3 : 0) + 0.4 * (own.length ? mean(own.map((o) => o.conf ?? 0.5)) : 0.6))) / 100; });
+  const sum = Object.entries(WEIGHTS).reduce((s, [k, w]) => s + w * parts[k], 0); return { score: Math.round(1000 * (way ? sum : Math.min(sum, 0.75))) / 1000, parts, perWall, reasons };
+}

@@ -85,7 +85,7 @@ export async function analyzeFile(input,dir,{signal,format='auto',time=0}={}){
 let running=false;
 export async function decodeUpload(req,res,{format='auto',time=0}={}){
   if(running)throw fail(429,'Another room is being decoded. Try again in a moment.');
-  if(req.headers['content-type']!=='application/octet-stream'||req.headers['x-planrise-video']!=='decode')throw fail(415,'Choose a video in PlanRise.');
+  if(req.headers['content-type']!=='application/octet-stream'||req.headers['x-planrise-video']!=='decode')throw fail(415,'Choose a video in SpaceWalk.');
   const size=Number(req.headers['content-length']||0);
   if(!Number.isSafeInteger(size)||size<1||size>VIDEO_LIMIT)throw fail(413,'Choose a video up to 64 MiB.');
   if(!['auto','phone','sphere'].includes(format))throw fail(400,'Invalid video format.');

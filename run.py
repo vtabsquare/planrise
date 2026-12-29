@@ -1,4 +1,4 @@
-"""Starts PlanRise and opens it in the browser:  py run.py
+"""Starts SpaceWalk and opens it in the browser:  py run.py
 
 Needs only Python 3.9 or newer: no Node and no packages.
 Options: --port 8000, --no-browser, --test-email you@example.com (sends a test and stops)
@@ -15,29 +15,33 @@ import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import unquote, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 
 from accounts import Accounts, Problem, mail_ready, send_mail
+from database import database_set, open_database
 from memory import Memory
+from video_engine import VideoEngine
 
 HERE = Path(__file__).resolve().parent
 PUBLIC = HERE / "public"
 MAX_BODY = 6 * 1024 * 1024
-PER_HOUR = {"read": 20, "fix": 30, "chat": 60, "scan": 20}
+PER_HOUR = {"read": 20, "fix": 30, "chat": 60, "photos": 30, "layout": 30, "rooms": 60, "step": 120, "scan": 20}
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 # Set here because Windows can report the wrong type for .js, which stops the page loading.
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
          ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".json": "application/json"}
 
 
-OPEN = {"login.html", "style.css", "js/login.js", "img/login.jpg"}  # all a visitor sees before signing in
-accounts = memory = None  # set by open_accounts once .env has been read
+OPEN = {"login.html", "style.css", "spacewalk-ui.css", "js/login.js", "js/theme.js", "img/login.jpg", "img/vtab-crest.png", "img/logo.svg"}  # all a visitor sees before signing in
+accounts = memory = video_engine = homes = None  # set by open_accounts once .env has been read
 
 
 def open_accounts(folder=None):
-    global accounts, memory
+    global accounts, memory, video_engine, homes
     folder = folder or os.environ.get("DATA_DIR") or HERE / "data"
-    accounts, memory = Accounts(folder), Memory(folder)
+    # With SUPABASE_URL set, accounts, sign-ins, symbols and homes are kept in Supabase, the same for every device and server.
+    accounts, memory, homes = open_database(folder) if database_set() else (Accounts(folder), Memory(folder), None)
+    video_engine = VideoEngine(folder, extract_text)
     return accounts
 
 
@@ -48,6 +52,16 @@ def load_env(path=HERE / ".env"):
         name, eq, value = line.strip().partition("=")
         if eq and not name.startswith("#"):
             os.environ.setdefault(name.strip(), value.strip().strip("\"'"))
+
+
+def engine_status():
+    """The video engine is off unless VIDEO_ENGINE=on."""
+    on = os.environ.get("VIDEO_ENGINE") == "on"
+    try:
+        least = float(os.environ.get("VIDEO_CONFIDENCE_THRESHOLD") or 0.8)
+    except ValueError:
+        least = 0.8
+    return {"videoEngine": on, **({"videoThreshold": least if 0 < least <= 1 else 0.8} if on else {})}
 
 
 def extract_text(reply):
@@ -65,13 +79,20 @@ def ask(task, parts):
     shared = shared if task == "read" else shared[task]
     # How hard the AI thinks before it answers. Its own default is high, which can take minutes.
     thinking = os.environ.get("GEMINI_THINKING")
-    thinking = thinking if thinking in ("low", "medium", "high") else "low"
+    thinking = thinking if thinking in ("low", "medium", "high") else shared.get("thinking", "low")
     seconds = int(os.environ.get("GEMINI_SECONDS") or 0) or 90
     # Free models are often busy or used up for the day; then the next one is asked.
     backup = os.environ.get("GEMINI_BACKUP", "gemini-3.8-flash,gemini-3.5-flash-lite").split(",")
     models = dict.fromkeys([os.environ.get("GEMINI_MODEL") or "gemini-helium", *(m.strip() for m in backup if m.strip())])
+    # Where it matters most, a model that was only busy is asked a second time.
+    again, busy, asked = shared.get("again"), set(), set()
     end, codes, late = time.monotonic() + seconds, [], Problem(504, f"The AI did not answer within {seconds} seconds.")
-    for model in models:
+    for model in [*models, *(models if again else [])]:
+        if model in asked:
+            if model not in busy:
+                continue
+            time.sleep(1.5)
+        asked.add(model)
         left = end - time.monotonic()
         if left < 1:
             raise late
@@ -90,6 +111,8 @@ def ask(task, parts):
         except urllib.error.HTTPError as e:
             print("Gemini error", model, e.code, e.read(500).decode("utf-8", "replace"), file=sys.stderr)
             codes.append(e.code)
+            if e.code == 503:
+                busy.add(model)
             if e.code in (404, 429, 500, 502, 503, 504):
                 continue
             break
@@ -118,7 +141,7 @@ def why_not(codes):
 def parts_of(b):
     """What the app sends along: the plan as text, and pictures each with a caption."""
     text, pictures = b.get("text"), b.get("pictures") or []
-    good = isinstance(text, str) and len(text) <= 120_000 and isinstance(pictures, list) and len(pictures) <= 16
+    good = isinstance(text, str) and len(text) <= 120_000 and isinstance(pictures, list) and len(pictures) <= 40
     for p in pictures if good else []:
         good = good and isinstance(p, dict) and isinstance(p.get("data"), str) and is_picture(p.get("mimeType")) and isinstance(p.get("caption"), str) and len(p["caption"]) <= 200
     if not good:
@@ -171,10 +194,20 @@ class Handler(BaseHTTPRequestHandler):
 
     def get(self):
         path, me = unquote(urlsplit(self.path).path), accounts.who(self.token())
+        if me and path.startswith("/api/"):
+            memory.fresh()
         if path == "/api/status":
-            return self.send_json(200, {"ai": bool(me and os.environ.get("GEMINI_API_KEY")), "setup": accounts.needs_setup, "user": me, **({"settings": memory.settings} if me else {})})
+            accounts.look()
+            return self.send_json(200, {"ai": bool(me and os.environ.get("GEMINI_API_KEY")), "setup": accounts.needs_setup, "user": me, **({"settings": memory.settings, "homes": homes is not None, **engine_status()} if me else {})})
+        if path == "/api/project":
+            me, query = self.member(), parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+            return self.send_json(200, self.homes().open(me, (query.get("have") or [None])[0], "previous" in query))
         if path == "/api/memory":
             return self.send_json(200, memory.list(self.member()))
+        if path == "/api/video-engine/stats":
+            if self.member()["role"] != "admin":
+                raise Problem(403, "Only an administrator can see this.")
+            return self.send_json(200, video_engine.stats())
         if path == "/api/users":
             return self.send_json(200, {"users": accounts.list(self.member())})
         if path.startswith("/api/"):
@@ -213,6 +246,9 @@ class Handler(BaseHTTPRequestHandler):
             me = self.member(new_password=True)
             return self.send_json(200, {}, accounts.change_password(ip, me, self.body()))
         me = self.member()
+        memory.fresh()
+        if path == "/api/project":
+            return self.send_json(200, self.homes().save(me, self.body()))
         if path == "/api/users":
             return self.send_json(200, accounts.create(me, self.body()))
         if path == "/api/users/reset":
@@ -227,11 +263,21 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, memory.remove(me, self.body()))
         if path == "/api/settings":
             return self.send_json(200, memory.set(me, self.body()))
-        if path in ("/api/ai/fix", "/api/ai/chat", "/api/ai/scan"):
+        engine = {"analyze": ("patch", "analyze"), "layout": ("layout", "analyze_layout"), "orient": ("orient", "orient_layout")}.get(path[18:]) if path.startswith("/api/video-engine/") else None
+        if engine:
+            if not engine_status()["videoEngine"]:
+                raise Problem(404, "Video engine is disabled.")
+            if not memory.settings["autoFix"]:
+                return self.send_json(200, {"source": "local-fallback", "reason": "admin_disabled", engine[0]: None})
+            data = self.body()
+            if not allowed(ip, "scan"):
+                raise Problem(429, "Too many AI requests this hour.")
+            return self.send_json(200, getattr(video_engine, engine[1])(data))
+        if path in ("/api/ai/fix", "/api/ai/chat", "/api/ai/photos", "/api/ai/layout", "/api/ai/rooms", "/api/ai/step", "/api/ai/scan"):
             task, data = path[8:], self.body()
             if not os.environ.get("GEMINI_API_KEY"):
                 raise Problem(503, "AI is not set up on this server.")
-            if not memory.settings["autoFix"] and (task == "fix" or data.get("pictures")):
+            if not memory.settings["autoFix"] and (task in ("fix", "photos", "layout") or data.get("pictures")):
                 raise Problem(403, OFF)
             parts = parts_of(data)
             if not allowed(ip, task):
@@ -250,6 +296,11 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(image, str) or not is_picture(mime_type):
             raise Problem(400, "Send a PNG, JPEG or WebP image.")
         self.send_json(200, ask("read", [{"type": "image", "data": image, "mime_type": mime_type}]))
+
+    def homes(self):
+        if homes is None:
+            raise Problem(404, "Homes are kept in the browser on this server.")
+        return homes
 
     def token(self):
         found = re.search(r"(?:^|;\s*)planwalk=([0-9a-f]{64})", self.headers.get("Cookie") or "")
@@ -298,6 +349,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 class Server(ThreadingHTTPServer):
+    request_queue_size = 128  # a page asks for many files at once; the usual 5 are refused on a busy computer
     daemon_threads = True
     allow_reuse_address = os.name != "nt"  # on Windows this would let two apps share one port
 
@@ -314,7 +366,7 @@ def port_in_use(port):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Start PlanRise.")
+    parser = argparse.ArgumentParser(description="Start SpaceWalk.")
     parser.add_argument("--port", type=int)
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--test-email", metavar="ADDRESS")
@@ -324,7 +376,7 @@ def main():
         if not mail_ready():
             sys.exit("Email is not set up. Fill in BREVO_EMAIL and BREVO_API_KEY in the .env file and save it.")
         try:
-            send_mail(args.test_email, "PlanRise test email", "It works. PlanRise can send sign-up codes.\n")
+            send_mail(args.test_email, "SpaceWalk test email", "It works. SpaceWalk can send sign-up codes.\n")
         except Exception as e:
             sys.exit(f"The test email could not be sent. {e}")
         return print(f"Sent to {args.test_email}. Check the inbox and the spam folder.")
@@ -345,7 +397,9 @@ def main():
     url = f"http://127.0.0.1:{server.server_port}"  # Windows is slow to look up "localhost"
     if accounts.needs_admin:
         print(f"First start: create the administrator account in the browser. Setup code: {accounts.setup_code}")
-    print(f"PlanRise is running at {url}\nAI reading is {'on' if os.environ.get('GEMINI_API_KEY') else 'off'}. Sign-up emails are {'on' if mail_ready() else 'off'}. Press Ctrl+C to stop.", flush=True)
+    if not args.port and server.server_port != first:
+        print(f"NOTE: another copy of the app is already running at http://127.0.0.1:{first}, so this one uses {url}.\n      Stop the other copy with Ctrl+C in its window if you do not need it.")
+    print(f"SpaceWalk is running at {url}\nFolder: {HERE}\nAI reading is {'on' if os.environ.get('GEMINI_API_KEY') else 'off'}. Sign-up emails are {'on' if mail_ready() else 'off'}. Accounts are kept {'in Supabase' if homes else 'on this computer'}. Press Ctrl+C to stop.", flush=True)
     if not args.no_browser:
         threading.Timer(0.5, webbrowser.open, [f"{url}/#setup={accounts.setup_code}" if accounts.needs_admin else url]).start()
     try:

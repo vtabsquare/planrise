@@ -5,21 +5,29 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { openAccounts } from './accounts.js';
 import { allKept, bringBack, cloudReady } from './cloud.js';
+import { databaseSet, openDatabase } from './database.js';
 import { mailReady } from './mail.js';
 import { openMemory } from './memory.js';
 import {decodeUpload,decoderAvailable,command} from './video-decode.js';
 import {validatedAdvice} from './public/js/scan-advisor.js';
+import { createVideoEngine } from './video-engine/service.js';
 const videoReady=await decoderAvailable();
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const MAX_BODY = 6 * 1024 * 1024;
-const PER_HOUR = { read: 20, fix: 30, chat: 60, scan: 20, video: 8 };
-const OPEN = new Set(['/login.html', '/style.css', '/js/login.js', '/img/login.jpg']); // all a visitor sees before signing in
+const PER_HOUR = { read: 20, fix: 30, chat: 60, photos: 30, layout: 30, rooms: 60, step: 120, scan: 20, video: 8 };
+const OPEN = new Set(['/login.html', '/style.css', '/spacewalk-ui.css', '/js/login.js', '/js/theme.js', '/img/login.jpg', '/img/vtab-crest.png', '/img/logo.svg']); // all a visitor sees before signing in
 const DATA = process.env.DATA_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), 'data');
 await bringBack(DATA, ['users.json', 'memory.json']);
-export const accounts = openAccounts(DATA);
-const memory = openMemory(DATA);
+// With SUPABASE_URL set, accounts, sign-ins, symbols and homes are kept in Supabase, the same for every device and server.
+const online = databaseSet() ? await openDatabase(DATA).catch((e) => { console.error(e.message); process.exit(1); }) : null;
+export const accounts = openAccounts(DATA, online?.accounts);
+const memory = openMemory(DATA, online?.memory);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.json': 'application/json' };
+
+// The video engine is off unless VIDEO_ENGINE=on.
+const engineOn = () => process.env.VIDEO_ENGINE === 'on', threshold = () => { const n = Number(process.env.VIDEO_CONFIDENCE_THRESHOLD); return n > 0 && n <= 1 ? n : 0.8; };
+const videoEngine = createVideoEngine({ dataDir: DATA, extractTextFn: (r) => extractText(r) });
 
 // Shared with run.py
 const TASKS = JSON.parse(await readFile(new URL('./ai-request.json', import.meta.url), 'utf8'));
@@ -39,9 +47,11 @@ const THINKING = ['low', 'medium', 'high'].includes(process.env.GEMINI_THINKING)
 const SECONDS = Number(process.env.GEMINI_SECONDS) || 90;
 // Free models are often busy or used up for the day; then the next one is asked.
 const MODELS = [...new Set([process.env.GEMINI_MODEL || 'gemini-helium', ...(process.env.GEMINI_BACKUP ?? 'gemini-3.8-flash,gemini-3.5-flash-lite').split(',').map((m) => m.trim()).filter(Boolean)])];
-async function ask({ prompt, schema }, parts) {
-  const signal = AbortSignal.timeout(SECONDS * 1000), late = () => Object.assign(new Error(`The AI did not answer within ${SECONDS} seconds.`), { status: 504 }), codes = [];
-  for (const model of MODELS) {
+async function ask({ prompt, schema, thinking, again }, parts) {
+  const signal = AbortSignal.timeout(SECONDS * 1000), late = () => Object.assign(new Error(`The AI did not answer within ${SECONDS} seconds.`), { status: 504 }), codes = [], busy = new Set();
+  // Where it matters most, a model that was only busy is asked a second time.
+  for (const [turn, model] of [...MODELS, ...(again ? MODELS : [])].entries()) {
+    if (turn >= MODELS.length) { if (!busy.has(model)) continue; await new Promise((done) => setTimeout(done, 1500)); if (signal.aborted) throw late(); }
     let res, text;
     try {
       res = await fetch(process.env.GEMINI_URL || 'https://generativelanguage.googleapis.com/v1beta/interactions', {
@@ -51,15 +61,15 @@ async function ask({ prompt, schema }, parts) {
           model,
           store: false, // the API keeps requests by default
           input: [{ type: 'text', text: prompt }, ...parts],
-          generation_config: { thinking_level: THINKING },
+          generation_config: { thinking_level: process.env.GEMINI_THINKING ? THINKING : thinking ?? THINKING },
           response_format: { type: 'text', mime_type: 'application/json', schema },
         }),
         signal,
       });
       text = await res.text();
     } catch (e) { throw signal.aborted ? late() : Object.assign(new Error('The AI service could not be reached.'), { status: 502 }); }
-    if (res.ok) try { const answer=JSON.parse(extractText(JSON.parse(text))); return answer; } catch { throw Object.assign(new Error('The AI gave an answer that could not be read. Try again.'), { status: 502 }); }
-    console.error('Gemini error', model, res.status); codes.push(res.status);
+    if (res.ok) try { const answer=JSON.parse(extractText(JSON.parse(text))); return again && /lite/.test(model) ? { ...answer, small: true } : answer; } catch { throw Object.assign(new Error('The AI gave an answer that could not be read. Try again.'), { status: 502 }); }
+    console.error('Gemini error', model, res.status); codes.push(res.status); if (res.status === 503) busy.add(model);
     if (![404, 429, 500, 502, 503, 504].includes(res.status)) break;
   }
   throw Object.assign(new Error(whyNot(codes)), { status: 502 });
@@ -73,7 +83,7 @@ function whyNot(codes) {
 const hits = new Map();
 // What the app sends along: the plan as text, and pictures each with a caption.
 function partsOf(b) {
-  const pictures = b.pictures ?? []; if (typeof b.text !== 'string' || b.text.length > 120_000 || !Array.isArray(pictures) || pictures.length > 16 || pictures.some((p) => typeof p?.data !== 'string' || !PICTURE.test(p.mimeType) || typeof p.caption !== 'string' || p.caption.length > 200)) throw Object.assign(new Error('Bad request.'), { status: 400 });
+  const pictures = b.pictures ?? []; if (typeof b.text !== 'string' || b.text.length > 120_000 || !Array.isArray(pictures) || pictures.length > 40 || pictures.some((p) => typeof p?.data !== 'string' || !PICTURE.test(p.mimeType) || typeof p.caption !== 'string' || p.caption.length > 200)) throw Object.assign(new Error('Bad request.'), { status: 400 });
   return [{ type: 'text', text: b.text }, ...pictures.flatMap((p) => [{ type: 'text', text: p.caption }, { type: 'image', data: p.data, mime_type: p.mimeType }])];
 }
 function allowed(ip, task = 'read') {
@@ -104,35 +114,56 @@ export const server = http.createServer(async (req, res) => {
   const json = (status, data, cookie) => { res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...(cookie === undefined ? {} : { 'Set-Cookie': `planwalk=${cookie}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${cookie ? 43200 : 0}${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}` }) }); res.end(JSON.stringify(data)); };
   try {
     const url = new URL(req.url, 'http://x');
-    const token = /(?:^|;\s*)planwalk=([0-9a-f]{64})/.exec(req.headers.cookie ?? '')?.[1], me = accounts.who(token), ip = addressOf(req), api = url.pathname.startsWith('/api/') && url.pathname.slice(5), post = req.method === 'POST';
-    if (api === 'status') return json(200, { ai: Boolean(me && process.env.GEMINI_API_KEY), ...(me ? { settings: memory.settings,video:videoReady } : {}), setup: accounts.needsSetup, user: me });
+    const token = /(?:^|;\s*)planwalk=([0-9a-f]{64})/.exec(req.headers.cookie ?? '')?.[1], me = await accounts.who(token), ip = addressOf(req), api = url.pathname.startsWith('/api/') && url.pathname.slice(5), post = req.method === 'POST';
+    if (api && me) await memory.fresh(); if (api === 'status') await accounts.look();
+    if (api === 'status') return json(200, { ai: Boolean(me && process.env.GEMINI_API_KEY), ...(me ? { settings: memory.settings, homes: Boolean(online), video: videoReady, videoEngine: engineOn(), ...(engineOn() ? { videoThreshold: threshold() } : {}) } : {}), setup: accounts.needsSetup, user: me });
     if (post && api === 'setup') return json(200, {}, await accounts.setup(ip, await body(req)));
     if (post && api === 'login') return json(200, {}, await accounts.signIn(ip, await body(req)));
     if (post && api === 'signup') return json(200, await accounts.signUp(ip, await body(req)));
     if (post && api === 'signup/again') return json(200, await accounts.sendAgain(ip, await body(req)));
     if (post && api === 'signup/code') return json(200, {}, await accounts.confirm(await body(req)));
-    if (post && api === 'logout') { await body(req); accounts.signOut(token); return json(200, {}, ''); }
+    if (post && api === 'logout') { await body(req); await accounts.signOut(token); return json(200, {}, ''); }
     if (api && !me) return json(401, { error: 'Please sign in again.' });
     if (post && api === 'password') return json(200, {}, await accounts.changePassword(ip, me, await body(req)));
     if (api && me.mustChange) return json(403, { error: 'Choose a new password first.' });
-    if (api === 'users') return json(200, post ? await accounts.create(me, await body(req)) : { users: accounts.list(me) });
+    if (api === 'users') return json(200, post ? await accounts.create(me, await body(req)) : { users: await accounts.list(me) });
     if (post && api === 'users/reset') return json(200, await accounts.reset(me, await body(req)));
-    if (post && api === 'users/active') return json(200, accounts.setActive(me, await body(req)));
-    if (api === 'memory') return json(200, post ? memory.add(me, await body(req)) : memory.list(me));
-    if (post && api === 'memory/used') return json(200, memory.used(await body(req)));
-    if (post && api === 'memory/remove') return json(200, memory.remove(me, await body(req)));
-    if (post && api === 'settings') return json(200, memory.set(me, await body(req)));
+    if (post && api === 'users/active') return json(200, await accounts.setActive(me, await body(req)));
+    if (api === 'memory') return json(200, await (post ? memory.add(me, await body(req)) : memory.list(me)));
+    if (post && api === 'memory/used') return json(200, await memory.used(await body(req)));
+    if (post && api === 'memory/remove') return json(200, await memory.remove(me, await body(req)));
+    if (post && api === 'settings') return json(200, await memory.set(me, await body(req)));
+    if (api === 'project') { if (!online) return json(404, { error: 'Homes are kept in the browser on this server.' }); return json(200, post ? await online.homes.save(me, await body(req)) : await online.homes.open(me, { have: url.searchParams.get('have'), previous: url.searchParams.has('previous') })); }
+    if (api === 'video-engine/stats' && !post) return me.role === 'admin' ? json(200, videoEngine.stats()) : json(403, { error: 'Only an administrator can see this.' });
+    if (post && api === 'video-engine/analyze') {
+      if (!engineOn()) return json(404, { error: 'Video engine is disabled.' });
+      if (!memory.settings.autoFix) return json(200, { source: 'local-fallback', reason: 'admin_disabled', patch: null });
+      const b = await body(req); if (!allowed(ip, 'scan')) return json(429, { error: 'Too many AI requests this hour.' });
+      return json(200, await videoEngine.analyze(b));
+    }
+    if (post && api === 'video-engine/layout') {
+      if (!engineOn()) return json(404, { error: 'Video engine is disabled.' });
+      if (!memory.settings.autoFix) return json(200, { source: 'local-fallback', reason: 'admin_disabled', layout: null });
+      const b = await body(req); if (!allowed(ip, 'scan')) return json(429, { error: 'Too many AI requests this hour.' });
+      return json(200, await videoEngine.analyzeLayout(b));
+    }
+    if (post && api === 'video-engine/orient') {
+      if (!engineOn()) return json(404, { error: 'Video engine is disabled.' });
+      if (!memory.settings.autoFix) return json(200, { source: 'local-fallback', reason: 'admin_disabled', orient: null });
+      const b = await body(req); if (!allowed(ip, 'scan')) return json(429, { error: 'Too many AI requests this hour.' });
+      return json(200, await videoEngine.orientLayout(b));
+    }
     if(post && api==='video/decode'){
       if(!videoReady)return json(503,{error:'Server video processing is unavailable. Try on-device processing.'});
-      if(req.headers['x-planrise-video']!=='decode')return json(415,{error:'Choose a video in PlanRise.'});
+      if(req.headers['x-planrise-video']!=='decode')return json(415,{error:'Choose a video in SpaceWalk.'});
       if(!allowed('user:'+me.id,'video')||!allowed('ip:'+ip,'video'))return json(429,{error:'Too many video scans this hour.'});
       const data=await decodeUpload(req,res,{format:url.searchParams.get('format')||'auto',time:Number(url.searchParams.get('time')||0)});
       return json(200,data);
     }
-    if (post && (api === 'ai/fix' || api === 'ai/chat' || api === 'ai/scan')) {
+    if (post && ['ai/fix', 'ai/chat', 'ai/photos', 'ai/layout', 'ai/rooms', 'ai/step', 'ai/scan'].includes(api)) {
       const task = api.slice(3), b = await body(req);
       if (!process.env.GEMINI_API_KEY) return json(503, { error: 'AI is not set up on this server.' });
-      if (!memory.settings.autoFix && (task === 'fix' || b.pictures?.length)) return json(403, { error: 'An administrator has turned off sending plans to the AI.' });
+      if (!memory.settings.autoFix && (task === 'fix' || task === 'photos' || task === 'layout' || b.pictures?.length)) return json(403, { error: 'An administrator has turned off sending plans to the AI.' });
       const parts = partsOf(b); if (!allowed(ip, task)) return json(429, { error: 'Too many AI requests this hour.' });
       return json(200, await ask(TASKS[task], parts));
     }
@@ -163,22 +194,22 @@ export const server = http.createServer(async (req, res) => {
 // Opt-in deployment verification uses a generated image, never a customer's
 // video, and the same Gemini request path/schema as authenticated scan advice.
 async function deploymentSmoke(){
-  console.log('PlanRise diagnostics: video decoder '+(videoReady?'PASS':'FAIL'));
-  if(!process.env.GEMINI_API_KEY){console.log('PlanRise diagnostics: Gemini key not configured');return;}
+  console.log('SpaceWalk diagnostics: video decoder '+(videoReady?'PASS':'FAIL'));
+  if(!process.env.GEMINI_API_KEY){console.log('SpaceWalk diagnostics: Gemini key not configured');return;}
   try{
     const jpg=await command(process.env.FFMPEG_PATH||'ffmpeg',['-v','error','-nostdin','-f','lavfi','-i','color=c=beige:s=240x180:d=1','-vf','drawbox=x=35:y=35:w=75:h=80:color=blue:t=fill','-frames:v','1','-c:v','mjpeg','-threads','1','-f','image2pipe','pipe:1']);
     const room={name:'Test room',type:'living',width:5,depth:4,height:2.7,tags:[],floor:'tile'};
     const result=await ask(TASKS.scan,partsOf({text:JSON.stringify({request:'For this synthetic test image, set the floor finish to oak. Leave dimensions unchanged.',room,photos:true}),pictures:[{caption:'Synthetic test image; front wall',mimeType:'image/jpeg',data:jpg.toString('base64')}]}));
     const updated=validatedAdvice(room,result.patch,{vision:true});
     if(updated.floor!=='oak'||updated.width!==5||updated.depth!==4||typeof result.reply!=='string')throw Error('Unexpected structured response');
-    console.log('PlanRise diagnostics: live Gemini multimodal structured response PASS (oak finish validated)');
-  }catch(e){console.error('PlanRise diagnostics: live Gemini FAIL',e.status||'validation',e.message);}
+    console.log('SpaceWalk diagnostics: live Gemini multimodal structured response PASS (oak finish validated)');
+  }catch(e){console.error('SpaceWalk diagnostics: live Gemini FAIL',e.status||'validation',e.message);}
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const port = Number(process.env.PORT) || 5173;
   const url = process.env.RENDER_EXTERNAL_URL || `http://localhost:${port}`;
   process.on('SIGTERM', async () => { await Promise.race([allKept(), new Promise((ok) => setTimeout(ok, 10_000))]); process.exit(0); });
-  server.listen(port, () => console.log(`PlanRise: ${url}${accounts.needsAdmin ? `\nThere is no administrator yet. Open this link to create one: ${url}/#setup=${accounts.setupCode}${process.env.ADMIN_EMAIL && mailReady() ? '\nOr sign up in the app with the ADMIN_EMAIL address.' : ''}` : ''}\nAI reading is ${process.env.GEMINI_API_KEY ? 'on' : 'off'}. Sign-up emails are ${mailReady() ? 'on' : 'off'}. Accounts are kept ${cloudReady() ? 'in the online store' : 'on this disk'}.`));
+  server.listen(port, () => console.log(`SpaceWalk: ${url}${accounts.needsAdmin ? `\nThere is no administrator yet. Open this link to create one: ${url}/#setup=${accounts.setupCode}${process.env.ADMIN_EMAIL && mailReady() ? '\nOr sign up in the app with the ADMIN_EMAIL address.' : ''}` : ''}\nAI reading is ${process.env.GEMINI_API_KEY ? 'on' : 'off'}. Sign-up emails are ${mailReady() ? 'on' : 'off'}. Accounts are kept ${online ? 'in Supabase' : cloudReady() ? 'in the online store' : 'on this disk'}.`));
   if(process.env.PLANRISE_SMOKE==='1')void deploymentSmoke();
 }

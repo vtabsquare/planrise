@@ -5,9 +5,9 @@ const keep = (p) => { pending = p; try { if (p) sessionStorage.setItem('planrise
 const SWAP = { login: ['New here?', 'Create an account'], signup: ['Already have an account?', 'Sign in'], code: ['No email?', 'Send a new code'] };
 const TEXT = {
   login: ['Welcome back', 'Sign in to open your plans.', 'Password', 'Sign in', 'Forgot your password? Ask your administrator.'],
-  setup: ['Set up PlanRise', 'Create the administrator account. You can add other people after this.', 'Choose a password', 'Create account', 'Use at least 10 characters. Nobody can read it back, so keep it somewhere safe.'],
+  setup: ['Set up VTAB SpaceWalk', 'Create the administrator account. You can add other people after this.', 'Choose a password', 'Create account', 'Use at least 10 characters. Nobody can read it back, so keep it somewhere safe.'],
   signup: ['Create your account', 'We send a code to your email to check that it is yours.', 'Choose a password', 'Send me the code', 'Use at least 10 characters for the password.'],
-  code: ['Check your email', '', '', 'Verify and open PlanRise', 'The code works for 10 minutes. If it does not arrive, look in the spam folder.'],
+  code: ['Check your email', '', '', 'Verify and open SpaceWalk', 'The code works for 10 minutes. If it does not arrive, look in the spam folder.'],
   password: ['Choose your password', 'Your temporary password worked. Replace it with one only you know.', 'Temporary password', 'Save password', 'Use at least 10 characters.'],
 };
 function show(m) {

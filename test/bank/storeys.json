@@ -1,0 +1,342 @@
+[
+ {
+  "name": "Two floors, message of the user",
+  "by": "user",
+  "text": "So when I walk through the front door, I'm right in the living room. It's about 16 by 15 feet, with a sofa in the center, a large window on the left wall, and a staircase going up along the right side.\n\nIf I keep walking straight ahead from the front door through the wide opening, I end up in the kitchen and dining area, which is about 18 by 12 feet. The dining table and windows are on the left side, and all the kitchen counters, sink, stove, and fridge are on the right.\n\nBack in the living room, in the back right corner next to the stairs, there's a door going into the common bathroom. That's about 5 by 8 feet and has a vanity, toilet, and walk-in shower.\n\nRight next to that bathroom door, running straight up along the right wall, is the staircase, which takes up about 4 by 12 feet.\n\nWhen I head upstairs to the first floor, I step onto a small landing, maybe 6 by 6 feet.\n\nRight off the landing to my left is the door to master bedroom 1. It's about 14 by 15 feet, with a bed on the far wall, windows on the left, and a closet on the right. In the far-right corner of master bedroom 1, there's an open doorway going into attached bathroom 1, which is about 6 by 8 feet with a vanity, toilet, and shower.\n\nStraight ahead from the landing is the door to master bedroom 2, roughly 12 by 12 feet, with a bed near the back wall, windows on the right, and a sliding-door closet on the left.\n\nAnd on the immediate right side of the landing is the door to the upstairs bathroom, about 5 by 8 feet, with a vanity on the left, toilet in the middle, and a bathtub on the right.",
+  "floors": [
+   {
+    "first": "Living room",
+    "rooms": {
+     "Living room": [
+      "living",
+      0,
+      12.5,
+      16.5,
+      13.5
+     ],
+     "Kitchen and dining": [
+      "kitchen",
+      0,
+      0,
+      15.5,
+      11
+     ],
+     "Common bathroom": [
+      "bathroom",
+      15.8,
+      0,
+      4.6,
+      7.8
+     ],
+     "Staircase": [
+      "hallway",
+      17,
+      11.5,
+      3.2,
+      14
+     ]
+    },
+    "links": [
+     [
+      "Living room",
+      "Kitchen and dining"
+     ],
+     [
+      "Living room",
+      "Staircase"
+     ],
+     [
+      "Living room",
+      "Common bathroom"
+     ]
+    ],
+    "windows": [
+     [
+      "Living room",
+      "left"
+     ],
+     [
+      "Living room",
+      "down"
+     ],
+     [
+      "Kitchen and dining",
+      "left"
+     ],
+     [
+      "Kitchen and dining",
+      "up"
+     ],
+     [
+      "Common bathroom",
+      "right"
+     ]
+    ]
+   },
+   {
+    "first": "Landing",
+    "rooms": {
+     "Landing": [
+      "hallway",
+      18,
+      12.5,
+      9.6,
+      12.3
+     ],
+     "Master bedroom 1": [
+      "bedroom",
+      0,
+      10,
+      17.5,
+      14.7
+     ],
+     "Closet 1": [
+      "storage",
+      15.4,
+      17.4,
+      2.1,
+      7.3
+     ],
+     "Attached bathroom 1": [
+      "bathroom",
+      11.3,
+      4.4,
+      6.2,
+      8.6
+     ],
+     "Master bedroom 2": [
+      "bedroom",
+      20.5,
+      0,
+      12.2,
+      12.2
+     ],
+     "Closet 2": [
+      "storage",
+      18,
+      0,
+      2.2,
+      12.2
+     ],
+     "Upstairs bathroom": [
+      "bathroom",
+      28,
+      12.5,
+      11.2,
+      5.5
+     ]
+    },
+    "links": [
+     [
+      "Landing",
+      "Master bedroom 1"
+     ],
+     [
+      "Landing",
+      "Master bedroom 2"
+     ],
+     [
+      "Landing",
+      "Upstairs bathroom"
+     ],
+     [
+      "Master bedroom 1",
+      "Closet 1"
+     ],
+     [
+      "Master bedroom 1",
+      "Attached bathroom 1"
+     ],
+     [
+      "Master bedroom 2",
+      "Closet 2"
+     ]
+    ],
+    "windows": [
+     [
+      "Master bedroom 1",
+      "left"
+     ],
+     [
+      "Attached bathroom 1",
+      "up"
+     ],
+     [
+      "Master bedroom 2",
+      "right"
+     ],
+     [
+      "Upstairs bathroom",
+      "right"
+     ]
+    ]
+   }
+  ]
+ },
+ {
+  "name": "Two floors, plan of 24 x 28 feet",
+  "by": "user",
+  "text": "So when I walk through the front door, I'm right in the living room (ground_floor_living_room.png). It's about 16 by 16 feet, with warm oak hardwood floors, a grey sofa in the center, two windows on the left wall, and a straight wooden staircase running up along the right outer wall.\n\nIf I keep walking straight ahead from the front door through the wide white cased opening, I end up in the kitchen and dining area (ground_floor_kitchen_and_dining.png), which is about 16 by 12 feet. The dining table and windows are on the left side, and the L-shaped oak kitchen counters, sink, stove, and fridge are on the right.\n\nBack in the living room, in the back right corner right past the stairs, there's a door going into the common bathroom (ground_floor_common_bathroom.png). That's about 5 by 8 feet and has a vanity on the left, toilet in the middle next to a frosted window, and a glass-door walk-in shower on the right.\n\nAlong the right outer wall next to the living room is the straight staircase (ground_floor_staircase.png), which takes up about 4 by 12 feet and goes straight up to the second floor.\n\nWhen I get to the top of the staircase, I step onto a compact landing (first_floor_landing.png), about 8 by 6 feet, looking right back down the stairs on the right side.\n\nImmediately to my left off the landing is the door to master bedroom 1 (first_floor_master_bedroom_1.png). It's about 14 by 16 feet, with a bed on the left wall under the windows, a sliding-door closet on the right inner wall, and an open doorway in the far-left corner leading into attached bathroom 1 (first_floor_attached_bathroom_1.png), which is about 6 by 8 feet with a vanity, toilet, and glass-door shower.\n\nStraight ahead from the landing is the door to master bedroom 2 (first_floor_master_bedroom_2.png), roughly 12 by 12 feet, with a bed against the back wall, a window on the right, and a sliding-door closet on the left.\n\nAnd on the right side of the landing next to the stair railing, stacked directly above the ground floor bathroom, is the door to the upstairs bathroom (first_floor_upstairs_bathroom.png), about 5 by 8 feet, with a vanity on the left, toilet in the middle, and a tiled bathtub/shower on the right.",
+  "floors": [
+   {
+    "first": "Living room",
+    "rooms": {
+     "Living room": [
+      "living",
+      0,
+      12.3,
+      19.7,
+      15.7
+     ],
+     "Kitchen and dining": [
+      "kitchen",
+      0,
+      0,
+      17.7,
+      12.3
+     ],
+     "Common bathroom": [
+      "bathroom",
+      17.7,
+      0,
+      6.3,
+      9.5
+     ],
+     "Staircase": [
+      "hallway",
+      19.7,
+      15.7,
+      4.3,
+      12.3
+     ]
+    },
+    "links": [
+     [
+      "Living room",
+      "Kitchen and dining"
+     ],
+     [
+      "Living room",
+      "Common bathroom"
+     ],
+     [
+      "Living room",
+      "Staircase"
+     ]
+    ],
+    "windows": [
+     [
+      "Living room",
+      "left"
+     ],
+     [
+      "Kitchen and dining",
+      "left"
+     ],
+     [
+      "Common bathroom",
+      "right"
+     ]
+    ]
+   },
+   {
+    "first": "Landing",
+    "rooms": {
+     "Landing": [
+      "hallway",
+      14.3,
+      10,
+      9.7,
+      5.7
+     ],
+     "Master bedroom 1": [
+      "bedroom",
+      0,
+      12.4,
+      14.3,
+      15.6
+     ],
+     "Closet": [
+      "storage",
+      14.3,
+      18.7,
+      2.5,
+      9.3
+     ],
+     "Attached bathroom 1": [
+      "bathroom",
+      0,
+      0,
+      6.3,
+      9.4
+     ],
+     "Master bedroom 2": [
+      "bedroom",
+      6.3,
+      0,
+      12,
+      10.3
+     ],
+     "Closet 2": [
+      "storage",
+      6.3,
+      10.3,
+      8,
+      2.1
+     ],
+     "Upstairs bathroom": [
+      "bathroom",
+      18.3,
+      0,
+      5.7,
+      10
+     ]
+    },
+    "links": [
+     [
+      "Landing",
+      "Master bedroom 1"
+     ],
+     [
+      "Landing",
+      "Master bedroom 2"
+     ],
+     [
+      "Landing",
+      "Upstairs bathroom"
+     ],
+     [
+      "Master bedroom 1",
+      "Closet"
+     ],
+     [
+      "Master bedroom 1",
+      "Attached bathroom 1"
+     ],
+     [
+      "Master bedroom 2",
+      "Closet 2"
+     ]
+    ],
+    "windows": [
+     [
+      "Master bedroom 1",
+      "left"
+     ],
+     [
+      "Attached bathroom 1",
+      "left"
+     ],
+     [
+      "Master bedroom 2",
+      "up"
+     ],
+     [
+      "Upstairs bathroom",
+      "right"
+     ]
+    ]
+   }
+  ]
+ }
+]

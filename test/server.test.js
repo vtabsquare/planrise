@@ -87,6 +87,7 @@ test('files and AI', async (t) => {
   model = '{"changes":[]}'; assert.deepEqual((await boss('/api/ai/fix', { text: 'plan', pictures: [picture] })).json, { changes: [] });
   assert.equal(sent.store, false); assert.deepEqual(sent.input.map((q) => q.type), ['text', 'text', 'text', 'image']); assert.ok(sent.response_format.schema.properties.changes);
   assert.equal((await boss('/api/ai/fix', { text: 'plan', pictures: [{ ...picture, mimeType: 'text/html' }] })).status, 400);
+  model = '{"photos":[]}'; assert.deepEqual((await boss('/api/ai/photos', { text: 'photos', pictures: [picture] })).json, { photos: [] }); model = '{"rooms":[]}'; assert.deepEqual((await boss('/api/ai/layout', { text: 'photos', pictures: Array(20).fill(picture) })).json, { rooms: [] }); model = '{"facts":[]}'; assert.deepEqual((await boss('/api/ai/rooms', { text: 'the kitchen is on the left' })).json, { facts: [] });
   model = 'not json'; assert.equal((await boss('/api/ai/chat', { text: 'hi' })).status, 502);
   model = '{"reply":"ok"}'; assert.equal((await boss('/api/ai/chat', { text: 'hi' })).json.reply, 'ok');
 
@@ -98,7 +99,7 @@ test('files and AI', async (t) => {
   await member('/api/memory/used', { ids: [id] }); let list = (await member('/api/memory')).json.entries; assert.equal(list[0].value, 'bed'); assert.equal(list[0].uses, 1); assert.ok(!('by' in list[0]), 'members do not see who taught it');
   assert.equal((await member('/api/memory/remove', { id })).status, 403); assert.equal((await member('/api/settings', { autoFix: false })).status, 403);
   assert.deepEqual((await boss('/api/settings', { autoFix: false, learn: false })).json, { autoFix: false, learn: false });
-  assert.equal((await member('/api/ai/fix', { text: 'plan', pictures: [picture] })).status, 403); assert.equal((await member('/api/ai/chat', { text: 'x', pictures: [picture] })).status, 403); assert.equal((await member('/api/ai/chat', { text: 'x' })).status, 200);
+  assert.equal((await member('/api/ai/photos', { text: 'photos', pictures: [picture] })).status, 403); assert.equal((await member('/api/ai/layout', { text: 'photos', pictures: [picture] })).status, 403); assert.equal((await member('/api/ai/fix', { text: 'plan', pictures: [picture] })).status, 403); assert.equal((await member('/api/ai/chat', { text: 'x', pictures: [picture] })).status, 403); assert.equal((await member('/api/ai/chat', { text: 'x' })).status, 200);
   assert.equal((await post({ image: 'AAAA', mimeType: 'image/png' })).status, 403); assert.equal((await member('/api/memory', entry)).status, 403);
   assert.equal((await boss('/api/memory/remove', { id })).status, 200); assert.equal((await boss('/api/memory')).json.entries.length, 0);
 });
@@ -127,4 +128,11 @@ test('sign-up needs the code from the email', async (t) => {
   box.refuse.add('no@example.com'); assert.match((await v('/api/signup', { name: 'no@example.com', password: pw })).json.error, /refused/);
   let last; for (let i = 0; i < 6; i++) last = await v('/api/signup', { name: 'many@example.com', password: pw }); assert.equal(last.status, 429);
   process.env.MAIL_PORT = '1'; const down = await v('/api/signup', { name: 'down@example.com', password: pw }); assert.equal(down.status, 502); assert.ok(!/abcd/.test(down.text));
+});
+
+test('a visitor can load everything the sign-in page needs, from both servers', async () => {
+  const { readFile } = await import('node:fs/promises'), root = new URL('../', import.meta.url), html = await readFile(new URL('public/login.html', root), 'utf8'), css = await readFile(new URL('public/spacewalk-ui.css', root), 'utf8');
+  const needs = [...html.matchAll(/(?:src|href)="([^"#]+)"/g), ...css.matchAll(/url\(([^)]+)\)/g)].map((m) => m[1]); assert.ok(needs.includes('js/theme.js'));
+  const node = (await readFile(new URL('server.js', root), 'utf8')).match(/const OPEN = new Set\(\[([^\]]+)/)[1], py = (await readFile(new URL('run.py', root), 'utf8')).match(/^OPEN = \{([^}]+)/m)[1];
+  for (const f of new Set(needs)) { assert.ok(node.includes(`'/${f}'`), `server.js: ${f}`); assert.ok(py.includes(`"${f}"`), `run.py: ${f}`); }
 });

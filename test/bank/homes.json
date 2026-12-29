@@ -1,0 +1,347 @@
+[
+ {
+  "name": "Reference plan, message of the user",
+  "by": "user",
+  "text": "So when I walk through the front door, I'm right in the living room. It's about 15 by 16 feet, with hardwood floors, a sofa in the middle, and a window on the left.\n\nOn the left wall, there's a door that goes into master bedroom 1. That room is around 12 by 14 feet and has a bed on the far wall, windows on the left, and a closet on the right side.\n\nIf I keep walking straight ahead from the front door through the wide opening, I end up in the kitchen and dining area, which is about 18 by 12 feet. The dining table and windows are on the left, and all the kitchen stuff—counters, sink, stove, and fridge—is on the right.\n\nBack in the living room, if I look to the right, there's an arched opening going into a small hallway, maybe 4 by 6 feet. Stepping into that hallway, the bathroom is right there on the left—it's about 5 by 8 feet with a vanity, toilet, and tub. And straight ahead at the end of the hallway is master bedroom 2, roughly 11 by 12 feet, with a bed in the far-right corner, windows on the right, and a sliding closet on the left.",
+  "truth": {
+   "rooms": {
+    "Living room": [
+     "living",
+     0,
+     10,
+     15,
+     14.5
+    ],
+    "Bedroom 1": [
+     "bedroom",
+     -11.5,
+     10,
+     11.5,
+     12.5
+    ],
+    "Closet 1": [
+     "storage",
+     -2.4,
+     15.2,
+     2.4,
+     7.3
+    ],
+    "Kitchen and dining": [
+     "kitchen",
+     0,
+     -1,
+     17.5,
+     11
+    ],
+    "Hallway": [
+     "hallway",
+     15.5,
+     8.7,
+     5.5,
+     5
+    ],
+    "Bathroom": [
+     "bathroom",
+     21.4,
+     8.7,
+     7.8,
+     5
+    ],
+    "Bedroom 2": [
+     "bedroom",
+     15.5,
+     14.2,
+     13.7,
+     10.3
+    ],
+    "Closet 2": [
+     "storage",
+     15.5,
+     16,
+     2.2,
+     8.5
+    ]
+   },
+   "first": "Living room",
+   "links": [
+    [
+     "Living room",
+     "Bedroom 1"
+    ],
+    [
+     "Living room",
+     "Kitchen and dining"
+    ],
+    [
+     "Living room",
+     "Hallway"
+    ],
+    [
+     "Hallway",
+     "Bathroom"
+    ],
+    [
+     "Hallway",
+     "Bedroom 2"
+    ],
+    [
+     "Bedroom 1",
+     "Closet 1"
+    ],
+    [
+     "Bedroom 2",
+     "Closet 2"
+    ]
+   ],
+   "windows": [
+    [
+     "Living room",
+     "down"
+    ],
+    [
+     "Bedroom 1",
+     "left"
+    ],
+    [
+     "Bedroom 1",
+     "down"
+    ],
+    [
+     "Kitchen and dining",
+     "left"
+    ],
+    [
+     "Kitchen and dining",
+     "up"
+    ],
+    [
+     "Bathroom",
+     "up"
+    ],
+    [
+     "Bedroom 2",
+     "right"
+    ],
+    [
+     "Bedroom 2",
+     "down"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "Reference plan, message written to the plan",
+  "by": "app",
+  "text": "You enter the living room, 15 x 14 feet, with a window behind you. On the left at the far end is bedroom 1, 12 x 11 feet, with a window straight ahead, a window on the left. Straight ahead is an open kitchen and dining area, 18 x 10 feet, with windows on the left and a window straight ahead. On the right at the far end is an open hallway, 5 x 6 feet. From the hallway, straight ahead is the bathroom, 5 x 8 feet, with a window on the left. From the hallway, on the right is bedroom 2, 11 x 10 feet, with a closet on the right, a window on the left and a window straight ahead.",
+  "truth": {
+   "rooms": {
+    "Living room": [
+     "living",
+     0,
+     10,
+     15,
+     14.5
+    ],
+    "Bedroom 1": [
+     "bedroom",
+     -11.5,
+     10,
+     11.5,
+     12.5
+    ],
+    "Closet 1": [
+     "storage",
+     -2.4,
+     15.2,
+     2.4,
+     7.3
+    ],
+    "Kitchen and dining": [
+     "kitchen",
+     0,
+     -1,
+     17.5,
+     11
+    ],
+    "Hallway": [
+     "hallway",
+     15.5,
+     8.7,
+     5.5,
+     5
+    ],
+    "Bathroom": [
+     "bathroom",
+     21.4,
+     8.7,
+     7.8,
+     5
+    ],
+    "Bedroom 2": [
+     "bedroom",
+     15.5,
+     14.2,
+     13.7,
+     10.3
+    ],
+    "Closet 2": [
+     "storage",
+     15.5,
+     16,
+     2.2,
+     8.5
+    ]
+   },
+   "first": "Living room",
+   "links": [
+    [
+     "Living room",
+     "Bedroom 1"
+    ],
+    [
+     "Living room",
+     "Kitchen and dining"
+    ],
+    [
+     "Living room",
+     "Hallway"
+    ],
+    [
+     "Hallway",
+     "Bathroom"
+    ],
+    [
+     "Hallway",
+     "Bedroom 2"
+    ],
+    [
+     "Bedroom 1",
+     "Closet 1"
+    ],
+    [
+     "Bedroom 2",
+     "Closet 2"
+    ]
+   ],
+   "windows": [
+    [
+     "Living room",
+     "down"
+    ],
+    [
+     "Bedroom 1",
+     "left"
+    ],
+    [
+     "Bedroom 1",
+     "down"
+    ],
+    [
+     "Kitchen and dining",
+     "left"
+    ],
+    [
+     "Kitchen and dining",
+     "up"
+    ],
+    [
+     "Bathroom",
+     "up"
+    ],
+    [
+     "Bedroom 2",
+     "right"
+    ],
+    [
+     "Bedroom 2",
+     "down"
+    ]
+   ]
+  }
+ },
+ {
+  "name": "Test home 1",
+  "by": "app",
+  "text": "You enter the living room, 16 x 14 feet, with a window behind you. On the right is the master bedroom, 13 x 12 feet, with a window on the left and an attached bathroom straight ahead, 6 x 8 feet. On the left is the kitchen, 10 x 9 feet, with a window straight ahead. Straight ahead is another bedroom, 12 x 11 feet, with a window straight ahead. The attached bathroom has a window straight ahead.",
+  "truth": {
+   "rooms": {
+    "Living room": [
+     "living",
+     0,
+     0,
+     16,
+     14
+    ],
+    "Master bedroom": [
+     "bedroom",
+     16.5,
+     1,
+     12,
+     13
+    ],
+    "Attached bathroom": [
+     "bathroom",
+     29,
+     3,
+     8,
+     6
+    ],
+    "Kitchen": [
+     "kitchen",
+     -9.5,
+     2,
+     9,
+     10
+    ],
+    "Bedroom": [
+     "bedroom",
+     2,
+     -11.5,
+     12,
+     11
+    ]
+   },
+   "first": "Living room",
+   "links": [
+    [
+     "Living room",
+     "Master bedroom"
+    ],
+    [
+     "Living room",
+     "Kitchen"
+    ],
+    [
+     "Living room",
+     "Bedroom"
+    ],
+    [
+     "Master bedroom",
+     "Attached bathroom"
+    ]
+   ],
+   "windows": [
+    [
+     "Living room",
+     "down"
+    ],
+    [
+     "Master bedroom",
+     "up"
+    ],
+    [
+     "Attached bathroom",
+     "right"
+    ],
+    [
+     "Kitchen",
+     "left"
+    ],
+    [
+     "Bedroom",
+     "up"
+    ]
+   ]
+  }
+ }
+]

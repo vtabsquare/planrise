@@ -15,7 +15,7 @@ export async function sendMail({ to, subject, text }) {
   if ([to, from ?? '', subject].some((v) => /[\r\n<>]/.test(v))) throw new Error('Bad mail header.');
   if (process.env.GOOGLE_SCRIPT_URL?.trim()) { await askScript({ do: 'mail', to, subject, text }); return; }
   if (brevo) {
-    const res = await fetch('https://api.brevo.com/v3/smtp/email', { method: 'POST', headers: { 'api-key': brevo, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ sender: { name: 'PlanRise', email: from }, to: [{ email: to }], subject, textContent: text }), signal: AbortSignal.timeout(20_000) });
+    const res = await fetch('https://api.brevo.com/v3/smtp/email', { method: 'POST', headers: { 'api-key': brevo, 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ sender: { name: 'SpaceWalk', email: from }, to: [{ email: to }], subject, textContent: text }), signal: AbortSignal.timeout(20_000) });
     if (!res.ok) throw new Error(`Brevo answered ${res.status}: ${(await res.text()).slice(0, 200)}`); return;
   }
   let socket, buffer = '', waiting = null, failed = null;
@@ -35,7 +35,7 @@ export async function sendMail({ to, subject, text }) {
     await say(`MAIL FROM:<${from}>`, 250);
     try { await say(`RCPT TO:<${to}>`, 250, 251); } catch (e) { throw Object.assign(e, { refused: e.code >= 550 && e.code < 560 }); }
     await say('DATA', 354);
-    const head = [`From: PlanRise <${from}>`, `To: <${to}>`, `Subject: ${subject}`, `Date: ${new Date().toUTCString().replace('GMT', '+0000')}`, `Message-ID: <${randomBytes(16).toString('hex')}@${from.split('@')[1] ?? 'planrise'}>`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64'];
+    const head = [`From: SpaceWalk <${from}>`, `To: <${to}>`, `Subject: ${subject}`, `Date: ${new Date().toUTCString().replace('GMT', '+0000')}`, `Message-ID: <${randomBytes(16).toString('hex')}@${from.split('@')[1] ?? 'planrise'}>`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64'];
     await say(`${head.join('\r\n')}\r\n\r\n${Buffer.from(text).toString('base64').replace(/.{76}/g, '$&\r\n')}\r\n.`, 250);
     socket.write('QUIT\r\n');
   } finally { socket?.end(); }

@@ -3,14 +3,15 @@ import * as THREE from 'three';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 import { RoomEnvironment } from '../vendor/RoomEnvironment.js';
 import { bigEnough, edgeOf, HEIGHTS as HT, CELL, USUAL_FLOORS } from './model.js';
-import { createWalker, isVoid, raised, SLAB, stairRails } from './building.js';
+import { createWalker, isVoid, raised, SLAB, stairRails, railings, underSky } from './building.js';
 import { SIDES } from './furnish.js';
 import { makeFurniture } from './furniture3d.js';
+import { dark, onTheme } from './tone.js';
 
 const EYE = 1.58;
 
 export const worthSeeing = (r) => bigEnough(r) && r.type !== 'storage';
-const PAPER = '#f1f2f6', SKYLINE = 0xdcecf7;
+const SKYLINE = 0xdcecf7, sheet = () => (dark() ? ['#0e121b', '#2a3245'] : ['#e9ebf5', '#c3c7db']); // paper and dots
 export const DAY = 75; // the daylight setting everything else is tuned for
 export function createScene(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -27,7 +28,7 @@ export function createScene(canvas) {
   const painted = (w, h, paint) => { const c = document.createElement('canvas'); c.width = w; c.height = h; paint(c.getContext('2d')); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
   const skyMap = painted(4, 512, (x) => { const g = x.createLinearGradient(0, 0, 0, 512); g.addColorStop(0, '#4f93d6'); g.addColorStop(0.5, '#dcecf7'); g.addColorStop(1, '#dcecf7'); x.fillStyle = g; x.fillRect(0, 0, 4, 512); });
   skyMap.mapping = THREE.EquirectangularReflectionMapping;
-  const gridMap = painted(500, 500, (x) => { x.fillStyle = PAPER; x.fillRect(0, 0, 500, 500); x.fillStyle = '#cdd0dc'; for (let i = 25; i < 500; i += 50) for (let j = 25; j < 500; j += 50) { x.beginPath(); x.arc(i, j, 2.4, 0, 7); x.fill(); } });
+  const dots = (x) => { const [paper, dot] = sheet(); x.fillStyle = paper; x.fillRect(0, 0, 500, 500); x.fillStyle = dot; for (let i = 25; i < 500; i += 50) for (let j = 25; j < 500; j += 50) { x.beginPath(); x.arc(i, j, 2.4, 0, 7); x.fill(); } }, gridMap = painted(500, 500, dots); onTheme(() => { dots(gridMap.image.getContext('2d')); gridMap.needsUpdate = true; applyLight(); });
   gridMap.wrapS = gridMap.wrapT = THREE.RepeatWrapping; gridMap.repeat.set(56, 56);
   const board = new THREE.MeshBasicMaterial({ map: gridMap, toneMapped: false }), grass = new THREE.MeshStandardMaterial({ color: 0x86a568, roughness: 1 });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(280, 280), board);
@@ -117,20 +118,23 @@ export function createScene(canvas) {
     for (const l of lots.values()) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(l.p, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(l.n, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(l.uv, 2)); const q = new THREE.Mesh(geo, l.m); q.castShadow = l.o.castShadow; q.receiveShadow = l.o.receiveShadow; q.name = 'joined'; root.add(q); }
   }
 
+  const RAIL = 1.05; // height of a balcony railing
   const paints = new Map(), paint = (c) => { if (!paints.has(c)) paints.set(c, new THREE.MeshStandardMaterial({ color: c, roughness: 0.95 })); return paints.get(c); };
   function makeWall(L, w) {
     const g = new THREE.Group(), t = w.t, H = L.height, ux = (w.x2 - w.x1) / w.len, uz = (w.z2 - w.z1) / w.len; g.position.set(w.x1, 0, w.z1); g.rotation.y = -Math.atan2(w.z2 - w.z1, w.x2 - w.x1); g.name = 'wall';
     // The colour of the room on one side of the wall, if it has its own.
     const own = (along, s) => { const d = t / 2 + CELL * 1.5, a = Math.max(0, Math.min(w.len, along)); return L.rooms[L.grid.cells[cellAt(L, w.x1 + ux * a - uz * d * s, w.z1 + uz * a + ux * d * s)] - 1]?.wall ?? null; }, tinted = L.rooms.some((r) => r.wall);
     const slab = (a, b, y1, y2, front, back) => box(g, b - a, y2 - y1, t, (a + b) / 2, y1, 0, front || back ? [mat.wall, mat.wall, y2 === H ? mat.cap : mat.wall, mat.wall, front ? paint(front) : mat.wall, back ? paint(back) : mat.wall] : y2 === H ? capped : mat.wall);
+    const low = railings(L, w), lowAt = (l) => low.some(([a, b]) => l >= a && l <= b), ends = low.map(([a, b]) => [a < 0.01 ? -t / 2 : a, b > w.len - 0.01 ? w.len + t / 2 : b]);
     const piece = (a, b, y1, y2) => {
+      const e = y1 === 0 && ends.find(([p, q]) => q > a + 0.005 && p < b - 0.005); if (e) { const p = Math.max(a, e[0]), q = Math.min(b, e[1]); piece(a, p, y1, y2); rail(g, Math.max(0, p), 0, Math.min(w.len, q), 0, 0, mat.trim, RAIL); return piece(q, b, y1, y2); } // the railing of a balcony
       if (b - a <= 0.005 || y2 <= y1) return; if (!tinted) return void slab(a, b, y1, y2);
       for (let p = a; p < b - 0.005;) { const c = [own(p + 0.04, 1), own(p + 0.04, -1)]; let q = p + 0.08; while (q < b && own(q + 0.04, 1) === c[0] && own(q + 0.04, -1) === c[1]) q += 0.08; if (b - q < 0.05) q = b; slab(p, Math.min(q, b), y1, y2, ...c); p = q; }
     };
     if (L.index) box(g, w.len + t, SLAB, t, w.len / 2, -SLAB, 0, mat.wall); // closes the gap between two floors
     let at = -t / 2;
     for (const o of w.openings) {
-      const a = Math.max(at, o.a), b = o.b; if (b <= a) continue;
+      const a = Math.max(at, o.a), b = o.b; if (b <= a) continue; if (lowAt((a + b) / 2)) { if (o.type !== 'window') { piece(at, a, 0, H); at = b; } continue; }
       piece(at, a, 0, H); at = b;
       const c = (a + b) / 2, W = b - a, f = 0.05, D = t + 0.03;
       if (o.type === 'window') {
@@ -279,14 +283,14 @@ export function createScene(canvas) {
   function holeIn({ grid }, wells) { const h = new Uint8Array(grid.cells.length); for (const q of wells) for (let j = Math.max(0, Math.floor(q.z1 / CELL)); j < Math.min(grid.rows, q.z2 / CELL); j++) for (let i = Math.max(0, Math.floor(q.x1 / CELL)); i < Math.min(grid.cols, q.x2 / CELL); i++) h[j * grid.cols + i] = 1; return h; }
   function makeCeiling(L, above) {
     const { grid, rooms } = L, { px, make, plane } = sheets(L), shift = above ? { x: above.off.x - L.off.x, z: above.off.z - L.off.z } : null, holes = holeIn(L, above ? L.runs.filter((r) => r.climbs).flatMap((r) => r.treads).concat(above.voids.map((v) => ({ x1: v.x1 + shift.x, x2: v.x2 + shift.x, z1: v.z1 + shift.z, z2: v.z2 + shift.z }))) : []);
-    const map = make((x) => { x.fillStyle = '#fbfaf6'; grid.cells.forEach((v, k) => { const r = rooms[v - 1]; if (v && !holes[k] && r?.type !== 'outdoor') x.fillRect((k % grid.cols) * px, Math.floor(k / grid.cols) * px, px, px); }); });
+    const map = make((x) => { x.fillStyle = '#fbfaf6'; grid.cells.forEach((v, k) => { const r = rooms[v - 1]; if (v && !holes[k] && r?.type !== 'outdoor' && !underSky(L, k)) x.fillRect((k % grid.cols) * px, Math.floor(k / grid.cols) * px, px, px); }); });
     const roof = plane(map, L.height - 0.01, 'ceiling', { side: THREE.DoubleSide, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.12 }); roof.castShadow = true;
     return roof;
   }
   // A hipped roof over any outline: it rises with the distance from the eaves. Parts beside an upper floor lean against it.
   function makeRoof(L, above) {
     const S = 0.16, over = 3, { grid, rooms } = L, nx = Math.ceil((grid.cols * CELL) / S) + 2 * over, nz = Math.ceil((grid.rows * CELL) / S) + 2 * over, house = new Uint8Array(nx * nz), high = new Uint8Array(nx * nz);
-    const covers = (Q, x, z) => { const v = Q.grid.cells[cellAt(Q, x, z)]; return Boolean(v) && Q.rooms[v - 1]?.type !== 'outdoor'; };
+    const covers = (Q, x, z) => { const k = cellAt(Q, x, z), v = Q.grid.cells[k]; return Boolean(v) && Q.rooms[v - 1]?.type !== 'outdoor' && !underSky(Q, k); };
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
       const x = (i - over + 0.5) * S, z = (j - over + 0.5) * S, ax = x + L.off.x - (above?.off.x ?? 0), az = z + L.off.z - (above?.off.z ?? 0); house[j * nx + i] = covers(L, x, z) ? 1 : 0;
       // Rooms, balconies and terraces upstairs already cover this floor.
@@ -373,8 +377,8 @@ export function createScene(canvas) {
   function applyLight() {
     const k = look.light / DAY, low = Math.min(1, k), walk = mode === 'walk';
     sun.intensity = 2.6 * k; sun.color.set(0xffa560).lerp(new THREE.Color(0xfff1dc), low); sky.intensity = 1.1 * (0.3 + 0.7 * k); scene.environmentIntensity = 0.45 * (0.35 + 0.65 * k);
-    scene.background = walk ? skyMap : new THREE.Color(PAPER); scene.backgroundIntensity = walk ? 0.12 + 0.88 * low : 1;
-    scene.fog = walk ? new THREE.Fog(new THREE.Color(SKYLINE).multiplyScalar(0.12 + 0.88 * low), 45, 130) : new THREE.Fog(PAPER, 45, 110);
+    scene.background = walk ? skyMap : new THREE.Color(sheet()[0]); scene.backgroundIntensity = walk ? 0.12 + 0.88 * low : 1;
+    scene.fog = walk ? new THREE.Fog(new THREE.Color(SKYLINE).multiplyScalar(0.12 + 0.88 * low), 45, 130) : new THREE.Fog(sheet()[0], 45, 110);
   }
   function setLook(next) {
     const { floor, all } = look; Object.assign(look, next); mat.wall.color.set(look.wall); applyLight();
@@ -388,7 +392,7 @@ export function createScene(canvas) {
     // The room's floor is tinted, and a strong line runs along the tops of its walls, where nothing hides it.
     const { px, make, plane } = sheets(L), w = L.grid.cols, line = Math.max(3, Math.round(0.11 / CELL * px)); mark = new THREE.Group(); mark.name = 'mark';
     const tint = make((x) => { x.fillStyle = '#5a4de6'; for (const k of r.cells) x.fillRect((k % w) * px, Math.floor(k / w) * px, px, px); }), rim = make((x) => { x.fillStyle = '#5a4de6'; for (const [a, b, c, d] of edgeOf(new Set(r.cells), w)) x.fillRect(a * px - line / 2, b * px - line / 2, (c - a) * px + line, (d - b) * px + line); });
-    mark.add(plane(tint, 0.02, 'mark', { alphaTest: 0, transparent: true, opacity: 0.5, depthWrite: false }), plane(rim, L.height + 0.03, 'mark', { alphaTest: 0.3, emissive: 0x5a4de6, emissiveIntensity: 0.5, depthTest: false, transparent: true })); mark.children[1].renderOrder = 3;
+    mark.add(plane(tint, 0.02, 'mark', { alphaTest: 0, transparent: true, opacity: 0.5, depthWrite: false }), plane(rim, (r.type === 'outdoor' && L.geo.drawn ? RAIL : L.height) + 0.03, 'mark', { alphaTest: 0.3, emissive: 0x5a4de6, emissiveIntensity: 0.5, depthTest: false, transparent: true })); mark.children[1].renderOrder = 3;
     for (const q of mark.children) q.receiveShadow = false; groups[at.f].add(mark);
   }
   // A see-through box round a selected object. b: middle x, z, foot y, size w, h, d, and turn.
@@ -543,7 +547,7 @@ export function createScene(canvas) {
     let best = null;
     for (const w of L.geo.walls) { const ux = (w.x2 - w.x1) / w.len, uz = (w.z2 - w.z1) / w.len, l = (x - w.x1) * ux + (z - w.z1) * uz, d = Math.abs((z - w.z1) * ux - (x - w.x1) * uz); if (d < w.t / 2 + 0.06 && l > -w.t && l < w.len + w.t && (!best || d < best.d)) best = { w, l, d }; }
     if (!best || h.object.name === 'floor') return null; const o = best.w.openings.find((q) => best.l > q.a && best.l < q.b); if (o) return { kind: 'opening', id: o.id };
-    return y > L.height - 0.05 ? { kind: 'wall', id: best.w.id } : null;
+    return y > (railings(L, best.w).some(([a, b]) => best.l >= a && best.l <= b) ? 0.1 : L.height - 0.05) ? { kind: 'wall', id: best.w.id, at: best.l } : null;
   }
   // The selected piece of furniture can be dragged over the floor. Anything else turns the view.
   canvas.addEventListener('pointerdown', (e) => {

@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import run
+from video_engine import apply_orientation, expand_layout
 
 
 PASS = "correct horse 1"
@@ -196,6 +197,56 @@ class Launcher(unittest.TestCase):
         self.assertEqual(self.post("/api/memory", entry)[0], 403)
         self.assertEqual(self.post("/api/memory/remove", {"id": made})[0], 200)
         self.assertEqual(self.post("/api/memory/remove", {"id": made})[0], 404)
+
+    def test_video_engine(self):
+        ask = lambda image="AAAA", **more: self.post("/api/video-engine/analyze", {"hash": "ab" * 32, "image": image, "mimeType": "image/jpeg", "meta": {"type": "other", "candidates": [{"type": "door", "side": 2, "fraction": 0.2, "conf": 0.5}]}, **more})
+        self.assertEqual(ask()[0], 401)
+        self.set_up()
+        self.assertEqual(ask()[0], 404)
+        status = json.loads(self.ask("GET", "/api/status")[2]); self.assertFalse(status["videoEngine"])
+        os.environ.update(VIDEO_ENGINE="on"); self.assertEqual(ask()[1]["reason"], "ai_disabled")
+        status = json.loads(self.ask("GET", "/api/status")[2]); self.assertEqual((status["videoEngine"], status["videoThreshold"]), (True, 0.8))
+        os.environ["GEMINI_API_KEY"] = "test"; sent = []; answer = {"t": "living", "sh": "r", "f": "wood", "width": 9, "o": [{"k": "door", "s": 2, "p": 0.2, "m": 0.9, "c": 0.9}, {"k": "door", "s": 9, "p": 0.2, "m": 0.9, "c": 0.9}], "n": "<b>ok"}
+        reply = lambda body, seconds: (sent.append(body), (200, {"output_text": json.dumps(answer), "usage": {"total_tokens": 700}}))[1]
+        engine = run.video_engine; engine.call = reply
+        good = ask()[1]; self.assertEqual((good["source"], good["budget"]["tokensToday"]), ("ai", 700))
+        self.assertEqual(good["patch"], {"type": "living", "floor": "oak", "tags": [{"type": "door", "side": 2, "fraction": 0.2, "size": 0.9, "conf": 0.9}]})
+        self.assertEqual(ask()[1]["source"], "cache"); self.assertEqual(ask("BBBB")[1]["source"], "ai"); self.assertEqual(len(sent), 2); self.assertEqual(sent[0]["generation_config"]["max_output_tokens"], 320)
+        engine.call = lambda *a: (_ for _ in ()).throw(TimeoutError()); self.assertEqual(ask("CCCC")[1]["reason"], "provider_unavailable")
+        engine.call = lambda *a: (200, {"output_text": '{"t":'}); self.assertEqual(ask("DDDD")[1]["reason"], "unreadable_answer")
+        engine.call = lambda body, s: (503, None) if "lite" in body["model"] else reply(body, s); self.assertEqual(ask("EEEE")[1]["modelUsed"], "gemini-3.8-flash")
+        self.assertEqual(ask("")[0], 400); self.assertEqual(ask(mimeType="image/svg+xml")[0], 400); self.assertEqual(ask("A" * 1_200_000)[0], 413)
+        engine.caps["rpmCap"] = 0; self.assertEqual(ask("FFFF")[1]["reason"], "rpm_cap")
+        stats = json.loads(self.ask("GET", "/api/video-engine/stats")[2]); self.assertEqual(stats["cache"]["size"], 3)
+        again = run.VideoEngine(self.folder, run.extract_text); self.assertEqual((len(again.answers), again.counts["requestsToday"]), (3, stats["budget"]["requestsToday"]))
+        self.post("/api/settings", {"autoFix": False}); self.assertEqual(ask()[1]["reason"], "admin_disabled")
+
+
+    def test_whole_home_video(self):
+        ask = lambda what, **more: self.post("/api/video-engine/" + what, {"hash": "ab" * 32, "image": "AAAA", "mimeType": "image/jpeg", **more})
+        self.set_up(); self.assertEqual([ask(w)[0] for w in ("layout", "orient")], [404, 404])
+        os.environ.update(VIDEO_ENGINE="on", GEMINI_API_KEY="test"); engine, sent = run.video_engine, []; engine.pause = 0
+        rooms = [{"i": 0, "t": "bedroom", "n": "Bedroom", "wm": 4.88, "dm": 3.05, "p": -1, "s": 1}, {"i": 1, "t": "living", "n": "Hall", "p": 0, "s": 1}]
+        answers = {"layout": {"rooms": rooms, "u": "ft", "tx": "Bedroom 10 by 16. Hall 16 by 12."}, "orient": {"links": [{"i": 1, "from": 0, "turn": "left"}]}}
+        def reply(body, seconds):
+            sent.append(body); return 200, {"output_text": json.dumps(answers["orient" if "links" in body["response_format"]["schema"]["properties"] else "layout"]), "usage": {"total_tokens": 900}}
+        engine.call = reply
+        wav = {"data": "UklG", "mimeType": "audio/wav"}; got = ask("layout", audio=wav, meta={"durationSec": 40})[1]; home = got["layout"]["rooms"]
+        self.assertEqual([(r["name"], r["width"], r["depth"]) for r in home], [("Bedroom", 3.05, 4.88), ("Hall", 4.88, 3.66)])
+        self.assertEqual(sent[0]["input"][-1], {"type": "audio", "data": "UklG", "mime_type": "audio/wav"}); self.assertEqual(ask("layout", audio=wav, meta={"durationSec": 40})[1]["source"], "cache")
+        turned = ask("orient", rooms=home)[1]; self.assertEqual((turned["source"], turned["rooms"][1]["side"]), ("ai", 0))
+        home[1]["width"] = 5; turned = ask("orient", rooms=home)[1]; self.assertEqual((turned["source"], turned["rooms"][1]["width"]), ("cache", 5))
+        for wrong in ([], [1, 2], [{}, {"parent": 3, "side": 1}], [{}, {"parent": 0, "side": 1, "tags": [1]}]): self.assertEqual(ask("orient", rooms=wrong)[0], 400)
+        self.assertEqual(ask("layout", audio={"data": "x y", "mimeType": "audio/wav"})[0], 400); self.assertEqual(ask("layout", audio={"data": "A" * 4_100_000, "mimeType": "audio/wav"})[0], 413)
+        tries = []; engine.call = lambda body, s: (tries.append(body["model"]), (503, None) if len(tries) < 3 else reply(body, s))[1]
+        self.assertEqual(ask("layout", meta={"durationSec": 9})[1]["modelUsed"], "gemini-3.5-flash-lite")
+        engine.caps["rpmCap"] = 0; self.assertEqual(ask("layout", meta={"durationSec": 8})[1]["reason"], "rpm_cap")
+        self.post("/api/settings", {"autoFix": False}); self.assertIsNone(ask("layout")[1]["layout"])
+
+    def test_same_home_as_node(self):
+        for case in json.loads((Path(__file__).parent / "bank" / "video-layout.json").read_text(encoding="utf-8")):
+            layout = expand_layout(case["a"], case["count"]); self.assertEqual(layout, case["l"])
+            if case["t"]: self.assertEqual(apply_orientation(layout["rooms"], case["q"]), case["t"])
 
 
 if __name__ == "__main__":

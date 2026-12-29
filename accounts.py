@@ -53,7 +53,7 @@ def send_mail(to, subject, text):
             raise OSError(f"The Google script said: {str(said.get('error'))[:200]}")
         return
     if brevo:  # a web service, for hosts that block SMTP
-        body = {"sender": {"name": "PlanRise", "email": sender}, "to": [{"email": to}], "subject": subject, "textContent": text}
+        body = {"sender": {"name": "SpaceWalk", "email": sender}, "to": [{"email": to}], "subject": subject, "textContent": text}
         try:
             urllib.request.urlopen(urllib.request.Request("https://api.brevo.com/v3/smtp/email", json.dumps(body).encode(), {"api-key": brevo, "Content-Type": "application/json", "Accept": "application/json"}), timeout=20).close()
         except urllib.error.HTTPError as e:
@@ -61,7 +61,7 @@ def send_mail(to, subject, text):
         return
     local = host in ("127.0.0.1", "localhost", "::1")
     message = EmailMessage()
-    message["From"], message["To"], message["Subject"] = f"PlanRise <{sender}>", to, subject
+    message["From"], message["To"], message["Subject"] = f"SpaceWalk <{sender}>", to, subject
     message["Date"], message["Message-ID"] = formatdate(), make_msgid(domain=sender.split("@")[-1])
     message.set_content(text)
     secure = ssl.create_default_context()
@@ -109,9 +109,12 @@ def admin(me):
 
 
 class Accounts:
-    def __init__(self, folder):
+    """Kept in data/users.json. database.py has the same with the online database, by replacing the helpers below."""
+    LIFE = HOURS
+
+    def __init__(self, folder, load=True):
         self.file = Path(folder) / "users.json"
-        self.users = json.loads(self.file.read_text(encoding="utf-8"))["users"] if self.file.is_file() else []
+        self.users = json.loads(self.file.read_text(encoding="utf-8"))["users"] if load and self.file.is_file() else []
         self.sessions, self.misses, self.waiting, self.mails, self.lock = {}, {}, {}, {}, threading.RLock()
         self.setup_code = secrets.token_hex(9)
         # The owner of this address becomes administrator by signing up like anyone else.
@@ -129,7 +132,10 @@ class Accounts:
     def needs_admin(self):
         return not any(u["role"] == "admin" for u in self.users)
 
-    # Helpers. Callers hold the lock.
+    def look(self):
+        pass
+
+    # Helpers
     def _store(self):
         self.file.parent.mkdir(parents=True, exist_ok=True)
         new = self.file.with_name("users.json.new")
@@ -144,21 +150,63 @@ class Accounts:
         (key, value), = by.items()
         return next((u for u in self.users if u[key] == value), None)
 
+    def _all(self):
+        return self.users
+
+    def _add(self, user, taken):
+        with self.lock:
+            if self._find(name=user["name"]):
+                raise Problem(409, taken)
+            self.users.append(user)
+            self._store()
+
+    def _change(self, user, **fields):
+        with self.lock:
+            user.update(fields)
+            self._store()
+
     def _by_id(self, user_id):
-        user = self._find(id=user_id)
+        user = self._find(id=user_id) if isinstance(user_id, str) else None
         if not user:
             raise Problem(404, "That account no longer exists.")
         return user
 
     def _sign_out_all(self, user_id):
-        self.sessions = {t: s for t, s in self.sessions.items() if s[0] != user_id}
+        with self.lock:
+            self.sessions = {t: s for t, s in self.sessions.items() if s[0] != user_id}
 
-    def _start(self, user):
-        now = time.time()
-        self.sessions = {t: s for t, s in self.sessions.items() if s[1] > now}
-        token = secrets.token_hex(32)
-        self.sessions[token] = (user["id"], now + HOURS)
+    def _start(self, user, keep=True):
+        now, token = time.time(), secrets.token_hex(32)
+        if keep:
+            with self.lock:
+                self.sessions = {t: s for t, s in self.sessions.items() if s[1] > now}
+                self.sessions[token] = (user["id"], now + self.LIFE)
         return token
+
+    # Sign-ups that wait for their code
+    def _wait_room(self):
+        with self.lock:
+            self.waiting = {t: w for t, w in self.waiting.items() if w["gone"] > time.time()}
+            return len(self.waiting) < 1000
+
+    def _wait_add(self, ticket, wait):
+        with self.lock:
+            self.waiting[ticket] = wait
+
+    def _wait_get(self, ticket):
+        return self.waiting.get(ticket)
+
+    def _wait_renew(self, ticket, wait):
+        pass
+
+    def _wait_count(self, ticket, wait):
+        with self.lock:
+            wait["tries"] += 1
+            return wait["tries"] <= CODE_TRIES
+
+    def _wait_take(self, ticket):
+        with self.lock:
+            return self.waiting.pop(ticket, None) is not None
 
     def _recent(self, key):
         return [t for t in self.misses.get(key, []) if time.time() - t < WINDOW]
@@ -192,6 +240,7 @@ class Accounts:
             return show(user) if user and user["active"] else None
 
     def setup(self, ip, data):
+        self.look()
         if not self.needs_admin:
             raise Problem(409, "This app is already set up. Sign in instead.")
         self._guard(ip, "setup")
@@ -202,13 +251,11 @@ class Accounts:
         check_password(data.get("password"), name)
         user = {"id": secrets.token_hex(8), "name": name, "role": "admin", "active": True, "lastSignIn": now_text(), **self._secret(data["password"], False)}
         with self.lock:
+            self.look()
             if not self.needs_admin:
                 raise Problem(409, "This app is already set up. Sign in instead.")
-            if self._find(name=name):
-                raise Problem(409, "There is already an account with that user ID.")
-            self.users.append(user)
-            self._store()
-            return self._start(user)
+            self._add(user, "There is already an account with that user ID.")
+        return self._start(user)
 
     def sign_in(self, ip, data):
         name = data["name"].strip().lower()[:80] if isinstance(data.get("name"), str) else ""
@@ -220,9 +267,8 @@ class Accounts:
             raise Problem(401, "That user ID or password is not right.")
         with self.lock:
             self.misses.pop(f"{ip} {name}", None)
-            user["lastSignIn"] = now_text()
-            self._store()
-            return self._start(user)
+        self._change(user, lastSignIn=now_text())
+        return self._start(user)
 
     # Sign-up. The account is only made once the code from the email is typed in. Until then nothing is stored.
     @staticmethod
@@ -239,12 +285,12 @@ class Accounts:
                 raise Problem(429, "Too many codes were sent. Wait an hour, then try again.")
             for k in keys:
                 self.mails.setdefault(k, []).append(now)
-            code, taken = f"{secrets.randbelow(1_000_000):06d}", bool(self._find(name=name))
-            wait.update(code=None if taken else self._code_hash(ticket, code), until=now + CODE_LIFE, tries=0)
+        code, taken = f"{secrets.randbelow(1_000_000):06d}", bool(self._find(name=name))
+        wait.update(code=None if taken else self._code_hash(ticket, code), until=now + CODE_LIFE, tries=0)
         if taken:
-            mail = ("You already have a PlanRise account", "Someone, probably you, tried to sign up for PlanRise with this email address.\n\nThere is already an account for it, so just sign in. If you forgot the password, ask your administrator for a new one.\n\nIf this was not you, you can ignore this email.\n")
+            mail = ("You already have a SpaceWalk account", "Someone, probably you, tried to sign up for SpaceWalk with this email address.\n\nThere is already an account for it, so just sign in. If you forgot the password, ask your administrator for a new one.\n\nIf this was not you, you can ignore this email.\n")
         else:
-            mail = (f"{code} is your PlanRise code", f"Your PlanRise sign-up code is {code}\n\nType it on the sign-up page within 10 minutes. Never give it to anyone else.\n\nIf you did not sign up, you can ignore this email.\n")
+            mail = (f"{code} is your SpaceWalk code", f"Your SpaceWalk sign-up code is {code}\n\nType it on the sign-up page within 10 minutes. Never give it to anyone else.\n\nIf you did not sign up, you can ignore this email.\n")
         try:
             send_mail(name, *mail)
         except smtplib.SMTPRecipientsRefused as e:
@@ -257,7 +303,7 @@ class Accounts:
             raise Problem(502, "The code could not be sent. Try again later, or tell your administrator.")
 
     def _waiting(self, ticket):
-        wait = self.waiting.get(ticket) if isinstance(ticket, str) else None
+        wait = self._wait_get(ticket) if isinstance(ticket, str) else None
         if not wait or wait["gone"] < time.time():
             raise Problem(410, "This sign-up has expired. Start again.")
         return wait
@@ -269,38 +315,31 @@ class Accounts:
         if len(name) > 80 or not EMAIL.fullmatch(name):
             raise Problem(400, "Enter a full email address, such as name@example.com.")
         check_password(data.get("password"), name)
-        with self.lock:
-            self.waiting = {t: w for t, w in self.waiting.items() if w["gone"] > time.time()}
-            if len(self.waiting) >= 1000:
-                raise Problem(503, "Too many people are signing up right now. Try again later.")
+        if not self._wait_room():
+            raise Problem(503, "Too many people are signing up right now. Try again later.")
         ticket, wait = secrets.token_hex(24), {"name": name, "gone": time.time() + HOUR, "secret": self._secret(data["password"], False)}
         self._send_code(ip, ticket, wait)
-        with self.lock:
-            self.waiting[ticket] = wait
+        self._wait_add(ticket, wait)
         return {"ticket": ticket}
 
     def send_again(self, ip, data):
-        with self.lock:
-            wait = self._waiting(data.get("ticket"))
+        wait = self._waiting(data.get("ticket"))
         self._send_code(ip, data["ticket"], wait)
+        self._wait_renew(data["ticket"], wait)
         return {}
 
     def confirm(self, data):
-        with self.lock:
-            ticket, code = data.get("ticket"), data.get("code")
-            wait = self._waiting(ticket)
-            if wait["until"] < time.time() or wait["tries"] >= CODE_TRIES:
-                raise Problem(410, "That code no longer works. Send a new one.")
-            wait["tries"] += 1
-            if not wait["code"] or not isinstance(code, str) or not hmac.compare_digest(wait["code"], self._code_hash(ticket, code)):
-                raise Problem(403, "That code is not right, and it no longer works. Send a new one." if wait["tries"] >= CODE_TRIES else "That code is not right. Check the newest email.")
-            del self.waiting[ticket]
-            if self._find(name=wait["name"]):
-                raise Problem(409, "There is already an account with that email address. Sign in instead.")
-            user = {"id": secrets.token_hex(8), "name": wait["name"], "role": "admin" if wait["name"] == self.owner else "member", "active": True, "lastSignIn": now_text(), **wait["secret"]}
-            self.users.append(user)
-            self._store()
-            return self._start(user)
+        ticket, code = data.get("ticket"), data.get("code")
+        wait = self._waiting(ticket)
+        if wait["until"] < time.time() or wait["tries"] >= CODE_TRIES or not self._wait_count(ticket, wait):
+            raise Problem(410, "That code no longer works. Send a new one.")
+        if not wait["code"] or not isinstance(code, str) or not hmac.compare_digest(wait["code"], self._code_hash(ticket, code)):
+            raise Problem(403, "That code is not right, and it no longer works. Send a new one." if wait["tries"] >= CODE_TRIES else "That code is not right. Check the newest email.")
+        if not self._wait_take(ticket):
+            raise Problem(410, "This sign-up has expired. Start again.")
+        user = {"id": secrets.token_hex(8), "name": wait["name"], "role": "admin" if wait["name"] == self.owner else "member", "active": True, "lastSignIn": now_text(), **wait["secret"]}
+        self._add(user, "There is already an account with that email address. Sign in instead.")
+        return self._start(user)
 
     def sign_out(self, token):
         with self.lock:
@@ -316,26 +355,19 @@ class Accounts:
         if data["password"] == data["current"]:
             raise Problem(400, "Choose a password that is different from the current one.")
         secret = self._secret(data["password"], False)
-        with self.lock:
-            user.update(secret)
-            self._store()
-            self._sign_out_all(user["id"])
-            return self._start(user)
+        self._change(user, **secret)
+        self._sign_out_all(user["id"])
+        return self._start(user)
 
     def list(self, me):
         admin(me)
-        with self.lock:
-            return [show(u) for u in self.users]
+        return [show(u) for u in self._all()]
 
     def create(self, me, data):
         admin(me)
         name, password = clean_name(data.get("name")), temporary()
         user = {"id": secrets.token_hex(8), "name": name, "role": "admin" if data.get("role") == "admin" else "member", "active": True, "lastSignIn": None, **self._secret(password, True)}
-        with self.lock:
-            if self._find(name=name):
-                raise Problem(409, "There is already an account with that user ID.")
-            self.users.append(user)
-            self._store()
+        self._add(user, "There is already an account with that user ID.")
         return {"user": show(user), "password": password}
 
     def reset(self, me, data):
@@ -344,20 +376,16 @@ class Accounts:
             raise Problem(400, "Use Change password for your own account.")
         user, password = self._by_id(data.get("id")), temporary()
         secret = self._secret(password, True)
-        with self.lock:
-            user.update(secret)
-            self._store()
-            self._sign_out_all(user["id"])
+        self._change(user, **secret)
+        self._sign_out_all(user["id"])
         return {"user": show(user), "password": password}
 
     def set_active(self, me, data):
         admin(me)
         if data.get("id") == me["id"]:
             raise Problem(400, "You cannot disable your own account.")
-        with self.lock:
-            user = self._by_id(data.get("id"))
-            user["active"] = data.get("active") is True
-            self._store()
-            if not user["active"]:
-                self._sign_out_all(user["id"])
-            return {"user": show(user)}
+        user = self._by_id(data.get("id"))
+        self._change(user, active=data.get("active") is True)
+        if not user["active"]:
+            self._sign_out_all(user["id"])
+        return {"user": show(user)}

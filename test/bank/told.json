@@ -1,0 +1,208 @@
+[
+ {
+  "name": "blog style",
+  "text": "Welcome! You come in through the front door straight into the lounge, which measures roughly 17 x 15 ft and has a big window on the left. The stairs go up on the right. At the back of the lounge an archway takes you through to the kitchen, 17 x 11 ft, windows on the left. Up on the next level you arrive at a landing. The main bedroom is to the left (13 x 14 ft) with its own en-suite bathroom, 7 x 6 ft. There's a second bedroom straight in front, 11 x 11 ft, and a family bathroom to the right, 6 x 8 ft.",
+  "floors": [
+   [
+    "lounge",
+    "kitchen",
+    "stair"
+   ],
+   [
+    "landing",
+    "main bedroom",
+    "suite",
+    "second bedroom",
+    "bathroom"
+   ]
+  ]
+ },
+ {
+  "name": "short notes",
+  "text": "GF: living 16x14 ft, kitchen on the left 10x10, toilet on the right 5x6, stairs straight ahead. 1F: landing, bedroom 1 left 12x12, bedroom 2 right 12x11, bath ahead 6x8.",
+  "floors": [
+   [
+    "living",
+    "kitchen",
+    "bathroom",
+    "stair"
+   ],
+   [
+    "landing",
+    "bedroom",
+    "bedroom",
+    "bathroom"
+   ]
+  ]
+ },
+ {
+  "name": "indian english",
+  "text": "Main door opens to hall 18 x 14 feet. Hall is having one window on left side. Kitchen is there straight ahead, 10 x 10 feet. One common toilet is there on right side of hall, 5 x 7 feet. Staircase is inside the hall on left side. After going up staircase we get one small lobby. From lobby left side is master bedroom 14 x 12 feet with attached bathroom 5 x 8 feet. Right side is children bedroom 12 x 11 feet with balcony.",
+  "floors": [
+   [
+    "hall",
+    "kitchen",
+    "toilet|bathroom",
+    "stair"
+   ],
+   [
+    "lobby",
+    "master bedroom",
+    "bath",
+    "bedroom",
+    "balcony"
+   ]
+  ]
+ },
+ {
+  "name": "no floor words",
+  "text": "You enter a hallway, 6 x 14 feet. The living room is on the left, 14 x 16 feet, and the kitchen is straight ahead, 12 x 11 feet. The staircase is on the right. The staircase takes you up to a landing. On the landing, the first door on the left is a bedroom, 12 x 12 feet. Straight ahead is the bathroom, 7 x 8 feet. On the right is another bedroom, 11 x 12 feet.",
+  "floors": [
+   [
+    "hall",
+    "living",
+    "kitchen",
+    "stair"
+   ],
+   [
+    "landing",
+    "bedroom",
+    "bathroom",
+    "bedroom"
+   ]
+  ]
+ },
+ {
+  "name": "order reversed",
+  "text": "Upstairs there is a landing with two bedrooms and a bathroom. The bedrooms are on the left and on the right, both 12 x 11 feet. Downstairs you enter the living room, 16 x 15 feet, with the kitchen straight ahead, 14 x 10 feet, and stairs along the right wall.",
+  "floors": [
+   [
+    "living",
+    "kitchen",
+    "stair"
+   ],
+   [
+    "landing",
+    "bedroom",
+    "bedroom",
+    "bathroom"
+   ]
+  ]
+ },
+ {
+  "name": "back down",
+  "text": "You walk into the living room, 16 x 16 feet. The stairs run up on the left. We go upstairs first: there is a landing, a bedroom on the right, 13 x 12 feet, and a bathroom straight ahead, 6 x 8 feet. Now we walk back down the stairs. From the living room, the kitchen is straight ahead, 12 x 10 feet, and a study is on the right, 9 x 10 feet.",
+  "floors": [
+   [
+    "living",
+    "stair",
+    "kitchen",
+    "study"
+   ],
+   [
+    "landing",
+    "bedroom",
+    "bathroom"
+   ]
+  ]
+ },
+ {
+  "name": "looking views",
+  "text": "The front door leads into the living room, 15 x 17 feet. From the living room you can look up the stairs on the right wall. The kitchen is straight ahead, 15 x 10 feet, with a window overlooking the garden. As you reach the first floor, a landing overlooks the living room below. On the left of the landing is the master bedroom, 14 x 12 feet, right above the living room. Straight ahead is the second bedroom, 11 x 10 feet, located over the kitchen. The bathroom is on the right.",
+  "floors": [
+   [
+    "living",
+    "kitchen",
+    "stair"
+   ],
+   [
+    "landing",
+    "master bedroom",
+    "second bedroom",
+    "bathroom"
+   ]
+  ]
+ },
+ {
+  "name": "three storeys",
+  "text": "On the ground floor you enter the living room, 16 x 15 feet, with the kitchen straight ahead and stairs on the right. Take the stairs up to the first floor: a landing, a bedroom on the left, 12 x 12 feet, and a bathroom straight ahead. Go up again to the second floor, where there is a landing with a study on the left and a terrace straight ahead.",
+  "floors": [
+   [
+    "living",
+    "kitchen",
+    "stair"
+   ],
+   [
+    "landing",
+    "bedroom",
+    "bathroom"
+   ],
+   [
+    "landing",
+    "study",
+    "terrace"
+   ]
+  ]
+ },
+ {
+  "name": "american",
+  "text": "The first floor: you walk into the family room, about 18 by 15 feet. The kitchen is behind it, about 14 by 11 feet. A powder room is on the right, 4 by 6 feet. The staircase is on the left wall. On the second floor, there's a hallway. The primary bedroom is on the right, about 15 by 13 feet, with a walk-in closet and an ensuite. A kids' bedroom is on the left, about 11 by 11 feet. The hall bathroom is at the end of the hallway.",
+  "floors": [
+   [
+    "family room",
+    "kitchen",
+    "powder|bathroom",
+    "stair"
+   ],
+   [
+    "hallway",
+    "bedroom",
+    "closet",
+    "suite",
+    "bedroom",
+    "bathroom"
+   ]
+  ]
+ },
+ {
+  "name": "files only",
+  "text": "living.jpg is the living room, 16 x 14 feet, with stairs on the right. ground_floor_kitchen.jpg: the kitchen, straight ahead of the living room, 12 x 10 feet. first_floor_landing.jpg shows the landing. first_floor_bed.jpg is the bedroom on the left of the landing, 12 x 12 feet. first_floor_bath.jpg is the bathroom straight ahead of the landing, 6 x 8 feet.",
+  "floors": [
+   [
+    "living",
+    "kitchen",
+    "stair"
+   ],
+   [
+    "landing",
+    "bedroom",
+    "bathroom"
+   ]
+  ]
+ },
+ {
+  "name": "single floor stays single",
+  "text": "You enter the living room, 16 x 14 feet. Straight ahead is the kitchen, 10 x 10 feet. On the left is a bedroom, 12 x 12 feet, with an attached bathroom. There are three steps down to the garden. On the right is a balcony.",
+  "floors": [
+   [
+    "living",
+    "kitchen",
+    "bedroom",
+    "bathroom",
+    "balcony"
+   ]
+  ]
+ },
+ {
+  "name": "flat in tower",
+  "text": "My flat is on the third floor, reached by stairs. The front door opens to a hallway. The living room is on the left, 14 x 12 feet. The kitchen is on the right, 9 x 10 feet. A bedroom is straight ahead, 12 x 12 feet.",
+  "floors": [
+   [
+    "hallway",
+    "living",
+    "kitchen",
+    "bedroom"
+   ]
+  ]
+ }
+]

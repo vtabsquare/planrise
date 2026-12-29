@@ -1,0 +1,1778 @@
+/* ============================================================================
+   VTAB SpaceWalk — Modern Obsidian (Black) & Alabaster (White) UI Overhaul
+   Overhauls Login, Launchpad, Intermediate Pages, Dialogs & Brand System.
+   Strictly preserves Studio Editor layout and all functional DOM hooks.
+   ============================================================================ */
+
+:root,
+:root[data-theme="dark"] {
+  --sw-login: #0a0f15;
+  --sw-title: #f4f6fa;
+  --sw-bg: #07090e;
+  --sw-bg-2: #0c1018;
+  --sw-surface: rgba(16, 20, 30, 0.78);
+  --sw-surface-solid: #101520;
+  --sw-surface-elevated: rgba(22, 28, 42, 0.88);
+  --sw-surface-hover: rgba(28, 36, 54, 0.95);
+  --sw-input-bg: rgba(8, 11, 18, 0.85);
+  --sw-ink: #f4f6fa;
+  --sw-ink-secondary: #c7d0e0;
+  --sw-soft: #919cb2;
+  --sw-muted: #828da3;
+  --sw-border: rgba(255, 255, 255, 0.09);
+  --sw-border-strong: rgba(255, 255, 255, 0.17);
+  --sw-border-glow: rgba(232, 195, 116, 0.42);
+  --sw-gold: #e6be6c;
+  --sw-gold-2: #f4d996;
+  --sw-gold-deep: #b88a34;
+  --sw-blue: #4c8dff;
+  --sw-blue-glow: rgba(76, 141, 255, 0.24);
+  --sw-emerald: #2fd096;
+  --sw-accent-grad: linear-gradient(135deg, #f3d796 0%, #d4a34a 52%, #b5832c 100%);
+  --sw-accent-ink: #0f1219;
+  --sw-cta-shadow: 0 10px 30px -8px rgba(230, 190, 108, 0.45), 0 0 0 1px rgba(255, 232, 173, 0.28) inset;
+  --sw-card-shadow: 0 24px 60px -20px rgba(0, 0, 0, 0.72), 0 1px 0 rgba(255, 255, 255, 0.07) inset;
+  --sw-float-shadow: 0 16px 48px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --sw-spotlight: rgba(230, 190, 108, 0.13);
+  --sw-spotlight-2: rgba(76, 141, 255, 0.09);
+  --sw-grid: rgba(255, 255, 255, 0.032);
+  --sw-aurora-1: rgba(230, 190, 108, 0.14);
+  --sw-aurora-2: rgba(56, 118, 255, 0.14);
+  --sw-aurora-3: rgba(34, 185, 134, 0.09);
+  --sw-danger: #ff6b57;
+  --sw-danger-bg: rgba(255, 107, 87, 0.14);
+  --sw-ok: #3ce0a5;
+  --sw-ok-bg: rgba(47, 208, 150, 0.14);
+  --sw-wait: #f3c35c;
+  --sw-wait-bg: rgba(243, 195, 92, 0.15);
+  --sw-off: #9aa5b8;
+  --sw-off-bg: rgba(145, 156, 178, 0.14);
+  --sw-backdrop: rgba(3, 5, 10, 0.72);
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] {
+  --sw-login: radial-gradient(ellipse 90% 50% at 100% 0%, rgba(222, 176, 84, 0.24), transparent 70%), radial-gradient(ellipse 80% 45% at 0% 100%, rgba(31, 110, 88, 0.10), transparent 70%), #fbf7ee;
+  --sw-title: #15332f;
+  --sw-bg: #f8f3e9;
+  --sw-bg-2: #f4ecdc;
+  --sw-surface: rgba(255, 253, 248, 0.86);
+  --sw-surface-solid: #fffdf8;
+  --sw-surface-elevated: rgba(255, 253, 248, 0.97);
+  --sw-surface-hover: #f8efdc;
+  --sw-input-bg: #fffefb;
+  --sw-ink: #17211f;
+  --sw-ink-secondary: #33403d;
+  --sw-soft: #57605c;
+  --sw-muted: #636458;
+  --sw-border: rgba(122, 88, 28, 0.17);
+  --sw-border-strong: rgba(122, 88, 28, 0.32);
+  --sw-border-glow: rgba(184, 134, 42, 0.62);
+  --sw-gold: #85590f;
+  --sw-gold-2: #c8922c;
+  --sw-gold-deep: #6d490d;
+  --sw-blue: #1f5fb8;
+  --sw-blue-glow: rgba(31, 95, 184, 0.16);
+  --sw-emerald: #147a57;
+  --sw-accent-grad: linear-gradient(135deg, #f5d998 0%, #dcae58 52%, #c08d35 100%);
+  --sw-accent-ink: #1d1507;
+  --sw-cta-shadow: 0 12px 26px -10px rgba(168, 116, 24, 0.62), 0 1px 2px rgba(110, 74, 12, 0.24), 0 0 0 1px rgba(150, 104, 24, 0.34) inset, 0 1px 0 1px rgba(255, 246, 220, 0.6) inset;
+  --sw-card-shadow: 0 28px 56px -30px rgba(94, 64, 14, 0.42), 0 6px 16px -8px rgba(94, 64, 14, 0.13), 0 1px 0 #ffffff inset;
+  --sw-float-shadow: 0 26px 60px -20px rgba(74, 50, 12, 0.42), 0 0 0 1px rgba(122, 88, 28, 0.12);
+  --sw-spotlight: rgba(226, 178, 80, 0.24);
+  --sw-spotlight-2: rgba(31, 110, 88, 0.10);
+  --sw-grid: rgba(128, 92, 28, 0.085);
+  --sw-aurora-1: rgba(230, 180, 80, 0.36);
+  --sw-aurora-2: rgba(240, 160, 112, 0.15);
+  --sw-aurora-3: rgba(28, 150, 108, 0.10);
+  --sw-danger: #a82a18;
+  --sw-danger-bg: rgba(181, 45, 26, 0.09);
+  --sw-ok: #136e4b;
+  --sw-ok-bg: rgba(19, 110, 75, 0.11);
+  --sw-wait: #7d500a;
+  --sw-wait-bg: rgba(206, 148, 36, 0.18);
+  --sw-off: #505a57;
+  --sw-off-bg: rgba(80, 90, 87, 0.11);
+  --sw-backdrop: rgba(44, 34, 14, 0.42);
+  color-scheme: light;
+}
+
+/* The theme changes in one step on every screen */
+.sw-switching *:not(.sw-theme-thumb),
+.sw-switching *::before,
+.sw-switching *::after {
+  transition: none !important;
+}
+
+/* ============================================================================
+   Brand: the SpaceWalk logo and name first, the company small under the name.
+   --logo is the only size to set; everything else follows it.
+   ============================================================================ */
+.sw-brand-lockup {
+  --logo: 54px;
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--logo) * 0.16);
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.sw-emblem {
+  width: calc(var(--logo) * 0.88);
+  height: calc(var(--logo) * 0.88);
+  flex-shrink: 0;
+}
+
+.sw-brand-text,
+.top button .sw-brand-text {
+  display: grid;
+  justify-items: center;
+  gap: calc(var(--logo) * 0.06);
+  text-align: center;
+  line-height: 1;
+}
+
+.sw-brand-name,
+.top .brand .sw-brand-name {
+  display: block;
+  text-align: center;
+  font-size: calc(var(--logo) * 0.50);
+  font-weight: 750;
+  letter-spacing: -0.025em;
+}
+
+.sw-company,
+.top button .sw-company {
+  order: -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.28em;
+  width: 100%;
+  font-size: max(7.5px, calc(var(--logo) * 0.125));
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  color: var(--sw-gold);
+}
+
+.sw-crest {
+  width: 1.45em;
+  height: 1.45em;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+body[data-page="studio"] .top .brand { --logo: 40px; }
+.sw-footer-brand { --logo: 46px; color: var(--sw-ink); }
+
+/* ============================================================================
+   Theme Switch Pill (Black / White)
+   ============================================================================ */
+.sw-theme-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 36px;
+  min-height: 36px;
+  padding: 3px 4px;
+  border-radius: 999px;
+  border: 1px solid var(--sw-border-strong);
+  background: var(--sw-surface-elevated);
+  color: var(--sw-ink);
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+}
+
+.sw-theme-toggle:hover:not(:disabled) {
+  border-color: var(--sw-border-glow);
+  background: var(--sw-surface-hover);
+  box-shadow: 0 0 18px rgba(230, 190, 108, 0.22);
+}
+
+.sw-theme-track {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  width: 58px;
+  height: 28px;
+}
+
+.sw-theme-thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--sw-accent-grad);
+  box-shadow: 0 2px 10px rgba(230, 190, 108, 0.4);
+  transition: transform 0.28s cubic-bezier(0.34, 1.4, 0.64, 1);
+  z-index: 0;
+}
+
+:root[data-theme="dark"] .sw-theme-thumb {
+  transform: translateX(30px);
+}
+
+:root[data-theme="light"] .sw-theme-thumb {
+  transform: translateX(0);
+}
+
+.sw-theme-icon {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+}
+
+.sw-theme-icon svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2;
+}
+
+:root[data-theme="dark"] .sw-icon-sun { color: var(--sw-soft); }
+:root[data-theme="dark"] .sw-icon-moon { color: #0f1219; }
+:root[data-theme="light"] .sw-icon-sun { color: var(--sw-accent-ink); }
+:root[data-theme="light"] .sw-icon-moon { color: var(--sw-soft); }
+
+/* ============================================================================
+   Subtle Animations
+   ============================================================================ */
+@keyframes swFadeUp {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes swFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+
+@keyframes swAuraDrift {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(24px, -18px, 0) scale(1.08); }
+}
+
+@keyframes swShimmer {
+  0% { transform: translateX(-120%) skewX(-18deg); }
+  100% { transform: translateX(220%) skewX(-18deg); }
+}
+
+/* ============================================================================
+   1. LOGIN / SIGN-UP / SETUP / PASSWORD PAGE
+   ============================================================================ */
+body.signin {
+  display: grid;
+  grid-template-columns: 55fr 45fr;
+  min-height: 100dvh;
+  background: var(--sw-bg);
+  color: var(--sw-ink);
+  overflow: hidden;
+}
+
+body.signin .cover {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(1.8rem, 4.5vw, 3.6rem);
+  color: #fff;
+  background:
+    linear-gradient(180deg, rgba(7, 28, 31, 0.55) 0%, rgba(7, 28, 31, 0.1) 32%, rgba(7, 28, 31, 0.2) 52%, rgba(7, 28, 31, 0.85) 100%),
+    #07111a url(img/login.jpg) center/cover no-repeat;
+  overflow: hidden;
+}
+
+body.signin .cover-top {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+body.signin .cover .sw-brand-lockup {
+  --logo: 92px;
+  padding: 0.9rem 1.45rem;
+  border-radius: 22px;
+  background: rgba(15, 23, 28, 0.42);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+body.signin .cover .sw-brand-text {
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.6);
+}
+
+body.signin .cover .sw-company {
+  color: #f0d9a4;
+}
+
+body.signin .pitch {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  gap: 1.15rem;
+  animation: swFadeUp 0.7s ease-out both;
+}
+
+body.signin .cover .kicker {
+  color: #f1d18a;
+  font-size: 0.78rem;
+  letter-spacing: 0.18em;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.7);
+}
+
+body.signin .cover p {
+  max-width: 9.5em;
+  font: 400 clamp(2.5rem, 5.2vw, 4.7rem)/1.04 var(--serif);
+  letter-spacing: -0.03em;
+  color: #ffffff;
+  text-shadow: 0 8px 34px rgba(0, 0, 0, 0.55);
+}
+
+body.signin .cover p span {
+  display: block;
+  white-space: nowrap;
+}
+
+body.signin .cover em {
+  color: #f4d795;
+  font-style: italic;
+  text-shadow: 0 0 32px rgba(230, 190, 108, 0.42);
+}
+
+body.signin main {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: clamp(1.4rem, 3vw, 2.2rem) clamp(1.5rem, 4vw, 3rem);
+  overflow-y: auto;
+  background: var(--sw-login);
+}
+
+body.signin form {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 1.25rem;
+  width: min(25.5rem, 100%);
+  margin-block: auto;
+}
+
+body.signin .kicker {
+  color: var(--sw-gold);
+  margin: 0;
+  font-size: 0.76rem;
+  letter-spacing: 0.16em;
+}
+
+body.signin #title {
+  font: 400 clamp(2.2rem, 3.6vw, 3.05rem)/1.08 var(--serif);
+  letter-spacing: -0.025em;
+  color: var(--sw-title);
+}
+
+body.signin form > .note {
+  margin-top: -0.55rem;
+  color: var(--sw-soft);
+}
+
+body.signin label > span:first-child {
+  color: var(--sw-ink-secondary);
+  font-weight: 550;
+  font-size: 0.88rem;
+}
+
+body.signin .field input,
+body.signin #code {
+  min-height: 50px;
+  border-radius: 12px;
+  border: 1px solid var(--sw-border-strong);
+  background: var(--sw-input-bg);
+  color: var(--sw-ink);
+  transition: border-color 0.2s, box-shadow 0.2s, background-color 0.2s;
+}
+
+body.signin .field input:focus,
+body.signin #code:focus {
+  outline: none;
+  border-color: var(--sw-gold);
+  box-shadow: 0 0 0 3px rgba(230, 190, 108, 0.20), 0 0 22px rgba(230, 190, 108, 0.14);
+}
+
+body.signin .field > svg {
+  color: var(--sw-soft);
+  top: 15px;
+}
+
+body.signin .field button {
+  color: var(--sw-soft);
+  top: 5px;
+}
+
+body.signin .error {
+  padding: 0.65rem 0.9rem;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 107, 87, 0.35);
+  background: var(--sw-danger-bg);
+  color: var(--sw-danger);
+}
+
+body.signin #go.primary {
+  position: relative;
+  overflow: hidden;
+  min-height: 52px;
+  border-radius: 13px;
+  border: 0;
+  background: var(--sw-accent-grad);
+  color: var(--sw-accent-ink);
+  font-size: 1rem;
+  font-weight: 680;
+  letter-spacing: 0.01em;
+  box-shadow: var(--sw-cta-shadow);
+  transition: transform 0.18s ease, box-shadow 0.22s ease, filter 0.18s ease;
+}
+
+body.signin #go.primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.42), transparent);
+  transform: translateX(-140%) skewX(-18deg);
+  pointer-events: none;
+}
+
+body.signin #go.primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.05);
+  box-shadow: 0 14px 36px -8px rgba(230, 190, 108, 0.58);
+}
+
+body.signin #go.primary:hover:not(:disabled)::after {
+  animation: swShimmer 0.78s ease forwards;
+}
+
+body.signin .link {
+  color: var(--sw-gold);
+  font-weight: 600;
+}
+
+body.signin form > #foot {
+  margin: 0.25rem 0 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--sw-border);
+  font-size: 0.85rem;
+}
+
+.sw-auth-footer {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.82rem;
+  color: var(--sw-muted);
+  letter-spacing: 0.02em;
+  margin-top: 1rem;
+}
+
+/* ============================================================================
+   2. LAUNCHPAD / HOME PAGE (Header + #landing)
+   ============================================================================ */
+body[data-page="home"] {
+  background: var(--sw-bg);
+  color: var(--sw-ink);
+}
+
+body[data-page="home"] .top {
+  height: 70px;
+  padding-inline: clamp(1rem, 3vw, 2.2rem);
+  background: var(--sw-surface);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--sw-border);
+  box-shadow: 0 8px 32px -18px rgba(0, 0, 0, 0.45);
+}
+
+body[data-page="home"] .top .brand {
+  color: var(--sw-ink);
+}
+
+body[data-page="home"] #homeNav {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.28rem;
+  border-radius: 999px;
+  border: 1px solid var(--sw-border);
+  background: var(--sw-input-bg);
+  margin-right: 0.8rem;
+}
+
+body[data-page="home"] #homeNav a {
+  padding: 0.42rem 0.95rem;
+  border-radius: 999px;
+  color: var(--sw-soft);
+  font-size: 0.88rem;
+  font-weight: 560;
+  text-decoration: none;
+  transition: color 0.18s ease, background-color 0.18s ease;
+}
+
+body[data-page="home"] #homeNav a:hover {
+  color: var(--sw-ink);
+  background: var(--sw-surface-hover);
+  text-decoration: none;
+}
+
+body[data-page="home"] .avatar {
+  background: var(--sw-accent-grad);
+  border: 1px solid rgba(255, 232, 173, 0.35);
+  color: var(--sw-accent-ink);
+  box-shadow: 0 4px 16px -4px rgba(230, 190, 108, 0.4);
+  margin-left: 0.45rem;
+}
+
+body[data-page="home"] .avatar:hover:not(:disabled) {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+#landing {
+  inset: 70px 0 0;
+  background: var(--sw-bg);
+  color: var(--sw-ink);
+  overflow-x: hidden;
+  --side: max(1.4rem, calc((100vw - 82rem) / 2));
+}
+
+/* Hero Section */
+#landing .hero {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 1.35rem;
+  padding: clamp(2.4rem, 6vh, 4.4rem) var(--side) clamp(2.6rem, 6vh, 4rem);
+  text-align: center;
+  color: var(--sw-ink);
+  background:
+    radial-gradient(ellipse 68% 54% at 50% -10%, var(--sw-aurora-1), transparent 72%),
+    radial-gradient(ellipse 46% 42% at 14% 38%, var(--sw-aurora-2), transparent 68%),
+    radial-gradient(ellipse 44% 40% at 86% 46%, var(--sw-aurora-3), transparent 68%),
+    var(--sw-bg);
+  overflow: hidden;
+  border-bottom: 1px solid var(--sw-border);
+}
+
+#landing .hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--sw-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--sw-grid) 1px, transparent 1px);
+  background-size: 46px 46px;
+  mask-image: radial-gradient(ellipse 80% 72% at 50% 24%, #000, transparent 78%);
+  pointer-events: none;
+}
+
+#landing .hero::after {
+  content: "";
+  position: absolute;
+  top: -120px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 680px;
+  height: 280px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--sw-aurora-1), transparent 70%);
+  filter: blur(40px);
+  animation: swAuraDrift 10s ease-in-out infinite;
+  pointer-events: none;
+}
+
+#landing .hero > * {
+  position: relative;
+  z-index: 1;
+}
+
+.sw-hero-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.36rem 0.95rem 0.36rem 0.42rem;
+  border-radius: 999px;
+  border: 1px solid var(--sw-border-glow);
+  background: var(--sw-surface);
+  backdrop-filter: blur(14px);
+  font-size: 0.76rem;
+  font-weight: 650;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--sw-gold);
+  box-shadow: 0 8px 26px -10px rgba(230, 190, 108, 0.35);
+  animation: swFadeUp 0.5s ease-out both;
+}
+
+.sw-hero-badge img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  animation: swFloat 5s ease-in-out infinite;
+}
+
+#landing .hero h1 {
+  max-width: 16ch;
+  font: 400 clamp(2.35rem, 5vw, 4.1rem)/1.05 var(--serif);
+  letter-spacing: -0.025em;
+  color: var(--sw-ink);
+  animation: swFadeUp 0.6s ease-out 0.06s both;
+}
+
+.sw-hero-accent {
+  background: linear-gradient(125deg, var(--sw-gold-2) 0%, var(--sw-gold) 60%, var(--sw-blue) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+#landing .hero .lead {
+  max-width: 44rem;
+  font-size: 1.08rem;
+  line-height: 1.6;
+  color: var(--sw-soft);
+  animation: swFadeUp 0.6s ease-out 0.12s both;
+}
+
+/* 4-Card Interactive Launchpad Grid */
+#landing .ways {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.15rem;
+  width: min(82rem, 100%);
+  margin-top: 0.7rem;
+  text-align: left;
+  color: var(--sw-ink);
+  animation: swFadeUp 0.65s ease-out 0.18s both;
+}
+
+@media (min-width: 1180px) {
+  #landing .ways {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+#landing .way {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  padding: 1.25rem;
+  border-radius: 20px;
+  border: 1px solid var(--sw-border);
+  background: var(--sw-surface);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: var(--sw-card-shadow);
+  overflow: hidden;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.25s ease, background-color 0.25s ease;
+}
+
+#landing .way::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(300px circle at var(--mx, 50%) var(--my, 0%), var(--sw-spotlight), transparent 62%);
+  opacity: 0;
+  transition: opacity 0.28s ease;
+  pointer-events: none;
+}
+
+#landing .way::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 16%;
+  right: 16%;
+  height: 1.5px;
+  background: linear-gradient(90deg, transparent, var(--sw-gold), transparent);
+  opacity: 0;
+  transition: opacity 0.28s ease;
+  pointer-events: none;
+}
+
+#landing .way:hover {
+  transform: translateY(-5px);
+  border-color: var(--sw-border-glow);
+  box-shadow: var(--sw-card-shadow), 0 0 36px -12px rgba(230, 190, 108, 0.30);
+}
+
+#landing .way:hover::before,
+#landing .way:hover::after {
+  opacity: 1;
+}
+
+#landing .way > * {
+  position: relative;
+  z-index: 1;
+}
+
+#landing .way .drop {
+  flex: 1;
+  min-height: 192px;
+  padding: 1.4rem 1rem;
+  border-radius: 14px;
+  border: 1.5px dashed var(--sw-border-strong);
+  background: var(--sw-input-bg);
+  color: var(--sw-ink);
+  transition: background-color 0.2s, border-color 0.2s, box-shadow 0.2s;
+}
+
+#landing .way .drop:hover,
+#landing .way .drop.over {
+  border-color: var(--sw-gold);
+  background: var(--sw-surface-hover);
+  box-shadow: 0 0 28px -8px rgba(230, 190, 108, 0.34);
+}
+
+#landing :is(#photoWay, #videoWay) .drop {
+  border-style: solid;
+  border-color: var(--sw-border);
+}
+
+#landing .way .drop svg {
+  width: 54px;
+  height: 54px;
+  padding: 13px;
+  margin-bottom: 0.65rem;
+  border-radius: 15px;
+  background: var(--sw-accent-grad);
+  color: var(--sw-accent-ink);
+  box-shadow: 0 10px 24px -8px rgba(230, 190, 108, 0.48);
+}
+
+#landing .way .drop strong,
+#landing #createForm strong {
+  font-size: 1.15rem;
+  font-weight: 680;
+  color: var(--sw-ink);
+}
+
+#landing .way .drop span {
+  color: var(--sw-soft);
+  font-size: 0.88rem;
+}
+
+#landing .way .note,
+#landing .way .check {
+  color: var(--sw-soft);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+#landing #createForm label svg {
+  width: 22px;
+  height: 22px;
+  color: var(--sw-gold);
+  filter: drop-shadow(0 0 8px rgba(230, 190, 108, 0.45));
+}
+
+#landing #createText {
+  min-height: 112px;
+  border-radius: 12px;
+  border: 1px solid var(--sw-border-strong);
+  background: var(--sw-input-bg);
+  color: var(--sw-ink);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+#landing #createText::placeholder {
+  color: var(--sw-muted);
+}
+
+#landing #createText:focus {
+  outline: none;
+  border-color: var(--sw-gold);
+  box-shadow: 0 0 0 3px rgba(230, 190, 108, 0.18);
+}
+
+#landing .ideas button {
+  min-height: 32px;
+  padding: 0.22rem 0.72rem;
+  border-radius: 999px;
+  border: 1px solid var(--sw-border-strong);
+  background: var(--sw-surface-elevated);
+  color: var(--sw-ink-secondary);
+  font-size: 0.8rem;
+}
+
+#landing .ideas button:hover:not(:disabled) {
+  border-color: var(--sw-gold);
+  color: var(--sw-gold);
+  background: var(--sw-surface-hover);
+}
+
+#landing .way .primary {
+  position: relative;
+  overflow: hidden;
+  min-height: 46px;
+  border-radius: 12px;
+  border: 0;
+  background: var(--sw-accent-grad);
+  color: var(--sw-accent-ink);
+  font-weight: 670;
+  box-shadow: var(--sw-cta-shadow);
+  transition: transform 0.18s ease, box-shadow 0.22s ease, filter 0.18s ease;
+}
+
+#landing .way .primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+  box-shadow: 0 12px 30px -8px rgba(230, 190, 108, 0.52);
+}
+
+/* The cards share three rows (content, button, note), so all buttons stand on one line */
+#landing .ways .way {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+#landing .way .wayMain {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+#landing .way > .drop:has(+ .wayNote) {
+  grid-row: span 2;
+}
+
+/* Side by side, the icons and titles stand on one line as well */
+@media (min-width: 1180px) {
+  #landing .way > .drop {
+    align-content: start;
+    padding-top: 3.4rem;
+  }
+}
+
+/* Error alert in hero */
+#landing .hero > .error {
+  padding: 0.7rem 1.15rem;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 107, 87, 0.42);
+  background: var(--sw-danger-bg);
+  color: var(--sw-danger);
+  backdrop-filter: blur(12px);
+}
+
+/* Quick action pills (.other) */
+#landing .other {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.6rem;
+  margin-top: 0.4rem;
+}
+
+#landing .other button {
+  min-height: 42px;
+  padding: 0.45rem 1rem;
+  border-radius: 999px;
+  border: 1px solid var(--sw-border-strong);
+  background: var(--sw-surface);
+  color: var(--sw-ink-secondary);
+  backdrop-filter: blur(12px);
+  font-size: 0.88rem;
+  box-shadow: 0 6px 20px -10px rgba(0, 0, 0, 0.35);
+}
+
+#landing .other button:hover:not(:disabled) {
+  border-color: var(--sw-border-glow);
+  color: var(--sw-ink);
+  background: var(--sw-surface-hover);
+  transform: translateY(-1px);
+  box-shadow: 0 10px 26px -10px rgba(230, 190, 108, 0.3);
+}
+
+#landing #carryOn {
+  background: var(--sw-accent-grad);
+  border: 0;
+  color: var(--sw-accent-ink);
+  font-weight: 670;
+  box-shadow: var(--sw-cta-shadow);
+}
+
+/* Content Sections (.part) */
+#landing .part {
+  position: relative;
+  display: grid;
+  gap: 1.5rem;
+  padding: clamp(3rem, 7vh, 4.8rem) var(--side);
+  background: var(--sw-bg);
+  border-bottom: 1px solid var(--sw-border);
+}
+
+#landing .part.tint {
+  background:
+    radial-gradient(circle at 80% 10%, var(--sw-aurora-2), transparent 50%),
+    var(--sw-bg-2);
+}
+
+#landing .part > h2 {
+  font: 400 clamp(1.75rem, 3vw, 2.55rem)/1.12 var(--serif);
+  letter-spacing: -0.02em;
+  color: var(--sw-ink);
+}
+
+#landing .part .lead {
+  color: var(--sw-soft);
+  max-width: 48rem;
+}
+
+#landing .part .note {
+  color: var(--sw-muted);
+}
+
+/* 3-Step Visual Showcase */
+#landing .steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.4rem;
+}
+
+#landing .steps figure {
+  position: relative;
+  display: grid;
+  gap: 0.95rem;
+  padding: 1rem;
+  border-radius: 20px;
+  border: 1px solid var(--sw-border);
+  background: var(--sw-surface);
+  box-shadow: var(--sw-card-shadow);
+  overflow: hidden;
+  transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+#landing .steps figure::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(300px circle at var(--mx, 50%) var(--my, 0%), var(--sw-spotlight-2), transparent 62%);
+  opacity: 0;
+  transition: opacity 0.28s ease;
+  pointer-events: none;
+}
+
+#landing .steps figure:hover {
+  transform: translateY(-4px);
+  border-color: var(--sw-border-glow);
+  box-shadow: var(--sw-card-shadow), 0 0 32px -12px rgba(230, 190, 108, 0.28);
+}
+
+#landing .steps figure:hover::before {
+  opacity: 1;
+}
+
+.sw-step-media {
+  position: relative;
+  border-radius: 13px;
+  overflow: hidden;
+  border: 1px solid var(--sw-border);
+  background: var(--sw-input-bg);
+}
+
+.sw-step-num {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 2;
+  padding: 0.22rem 0.6rem;
+  border-radius: 999px;
+  background: rgba(8, 12, 20, 0.78);
+  border: 1px solid rgba(244, 217, 150, 0.42);
+  color: #f4d996;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  backdrop-filter: blur(8px);
+}
+
+#landing .steps img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+#landing .steps figure:hover img {
+  transform: scale(1.04);
+}
+
+#landing .steps figcaption {
+  position: relative;
+  z-index: 1;
+  color: var(--sw-soft);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+#landing .steps strong {
+  color: var(--sw-ink);
+  font-size: 1.08rem;
+  margin-bottom: 0.2rem;
+}
+
+/* Which plans work columns */
+#landing .tint .col {
+  padding: 1.35rem 1.35rem 0.65rem;
+  border-radius: 20px;
+  border: 1px solid var(--sw-border);
+  background: var(--sw-surface);
+  box-shadow: var(--sw-card-shadow);
+}
+
+#landing .col li {
+  color: var(--sw-soft);
+  border-color: var(--sw-border);
+}
+
+#landing .col li strong {
+  color: var(--sw-ink);
+}
+
+#landing .col li svg {
+  background: #ffffff;
+  color: #16202e;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+}
+
+/* How AI helps bento cards */
+#landing .helps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25rem;
+}
+
+#landing .helps > div {
+  position: relative;
+  padding: 1.4rem;
+  border-radius: 20px;
+  border: 1px solid var(--sw-border);
+  background: var(--sw-surface);
+  box-shadow: var(--sw-card-shadow);
+  overflow: hidden;
+  transition: transform 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+#landing .helps > div::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(280px circle at var(--mx, 50%) var(--my, 0%), var(--sw-spotlight), transparent 62%);
+  opacity: 0;
+  transition: opacity 0.28s ease;
+  pointer-events: none;
+}
+
+#landing .helps > div:hover {
+  transform: translateY(-3px);
+  border-color: var(--sw-border-glow);
+}
+
+#landing .helps > div:hover::before {
+  opacity: 1;
+}
+
+#landing .helps svg {
+  background: var(--sw-accent-grad);
+  color: var(--sw-accent-ink);
+  box-shadow: 0 8px 20px -6px rgba(230, 190, 108, 0.42);
+}
+
+#landing .helps h3 {
+  color: var(--sw-ink);
+}
+
+#landing .helps p {
+  color: var(--sw-soft);
+}
+
+/* Launchpad Branded Footer */
+.sw-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 2rem var(--side);
+  background: var(--sw-bg-2);
+  color: var(--sw-muted);
+  font-size: 0.86rem;
+}
+
+/* ============================================================================
+   3. INTERMEDIATE PAGES (AI & Memory, User Management)
+   ============================================================================ */
+dialog.page {
+  background:
+    radial-gradient(ellipse 60% 45% at 85% 0%, var(--sw-aurora-1), transparent 70%),
+    radial-gradient(ellipse 50% 40% at 10% 100%, var(--sw-aurora-2), transparent 70%),
+    var(--sw-bg);
+  color: var(--sw-ink);
+  padding: 1.8rem max(1.4rem, calc((100vw - 66rem) / 2)) 3rem;
+}
+
+dialog.page .bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--sw-border);
+}
+
+.sw-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+dialog.page .bar button:not(.sw-theme-toggle) {
+  border: 1px solid var(--sw-border-strong);
+  background: var(--sw-surface-elevated);
+  color: var(--sw-ink);
+  border-radius: 10px;
+}
+
+dialog.page .bar button:not(.sw-theme-toggle):hover:not(:disabled) {
+  border-color: var(--sw-border-glow);
+  background: var(--sw-surface-hover);
+}
+
+dialog.page h1 {
+  color: var(--sw-ink);
+  font: 400 clamp(2rem, 3.6vw, 2.85rem)/1.08 var(--serif);
+}
+
+dialog.page h2 {
+  color: var(--sw-ink);
+}
+
+dialog.page .note {
+  color: var(--sw-soft);
+}
+
+dialog.page .card,
+dialog.page > form,
+dialog.page #users,
+dialog.page .symbol {
+  border: 1px solid var(--sw-border);
+  border-radius: 18px;
+  background: var(--sw-surface);
+  backdrop-filter: blur(18px);
+  box-shadow: var(--sw-card-shadow);
+  color: var(--sw-ink);
+}
+
+dialog.page input:not([type=checkbox],[type=range],[type=color],[type=file]),
+dialog.page select {
+  border: 1px solid var(--sw-border-strong);
+  background: var(--sw-input-bg);
+  color: var(--sw-ink);
+  border-radius: 10px;
+}
+
+dialog.page input:not([type=checkbox],[type=range],[type=color],[type=file]):focus,
+dialog.page select:focus {
+  outline: none;
+  border-color: var(--sw-gold);
+  box-shadow: 0 0 0 3px rgba(230, 190, 108, 0.2);
+}
+
+dialog.page .primary {
+  border: 0;
+  background: var(--sw-accent-grad);
+  color: var(--sw-accent-ink);
+  font-weight: 660;
+  box-shadow: var(--sw-cta-shadow);
+}
+
+dialog.page .switch input {
+  background: var(--sw-muted);
+}
+
+dialog.page .switch input:checked {
+  background: var(--sw-gold);
+  box-shadow: 0 0 14px rgba(230, 190, 108, 0.45);
+}
+
+dialog.page .user {
+  border-top: 1px solid var(--sw-border);
+}
+
+dialog.page .user small,
+dialog.page .symbol small,
+dialog.page .card small {
+  color: var(--sw-soft);
+}
+
+dialog.page .user button {
+  border: 1px solid var(--sw-border-strong);
+  background: var(--sw-surface-elevated);
+  color: var(--sw-ink);
+}
+
+dialog.page .user button.danger {
+  color: var(--sw-danger);
+  border-color: rgba(255, 107, 87, 0.28);
+}
+
+dialog.page .state.ok { background: var(--sw-ok-bg); color: var(--sw-ok); }
+dialog.page .state.wait { background: var(--sw-wait-bg); color: var(--sw-wait); }
+dialog.page .state.off { background: var(--sw-off-bg); color: var(--sw-off); }
+
+dialog.page .oneTime {
+  border: 1px solid var(--sw-border-glow);
+  background: var(--sw-wait-bg);
+  color: var(--sw-ink);
+  border-radius: 16px;
+}
+
+dialog.page .symbol img {
+  background: #ffffff;
+  border-radius: 10px;
+  padding: 6px;
+}
+
+/* ============================================================================
+   4. ACCOUNT MENU, BUSY OVERLAY & INTERMEDIATE DIALOGS
+   ============================================================================ */
+#accountMenu {
+  border: 1px solid var(--sw-border-strong);
+  border-radius: 16px;
+  background: var(--sw-surface-elevated);
+  backdrop-filter: blur(22px);
+  box-shadow: var(--sw-float-shadow);
+  color: var(--sw-ink);
+}
+
+#accountMenu p {
+  border-bottom: 1px solid var(--sw-border);
+}
+
+#accountMenu small {
+  color: var(--sw-soft);
+}
+
+#accountMenu .item {
+  color: var(--sw-ink);
+  border-radius: 10px;
+}
+
+#accountMenu .item svg {
+  color: var(--sw-gold);
+}
+
+#accountMenu .item:hover:not(:disabled) {
+  background: var(--sw-surface-hover);
+}
+
+#accountMenu .items .item + .item,
+#accountMenu .item + .item {
+  box-shadow: none;
+}
+
+/* Busy / Loading Overlay */
+#busy {
+  background: var(--sw-backdrop);
+  backdrop-filter: blur(10px);
+}
+
+#busy .busyCard {
+  position: relative;
+  padding: 2.2rem 3rem;
+  border-radius: 22px;
+  border: 1px solid var(--sw-border-glow);
+  background: var(--sw-surface-elevated);
+  color: var(--sw-ink);
+  box-shadow: var(--sw-float-shadow), 0 0 60px -16px rgba(230, 190, 108, 0.35);
+}
+
+#busy .busyCard svg {
+  color: var(--sw-gold);
+  filter: drop-shadow(0 0 12px rgba(230, 190, 108, 0.55));
+}
+
+/* Modal Dialogs (non-page intermediate dialogs) */
+dialog:not(.page) {
+  border: 1px solid var(--sw-border-strong);
+  border-radius: 20px;
+  background: var(--sw-surface-solid);
+  color: var(--sw-ink);
+  box-shadow: var(--sw-float-shadow);
+}
+
+dialog::backdrop {
+  background: var(--sw-backdrop);
+  backdrop-filter: blur(6px);
+}
+
+dialog:not(.page) > header h2 {
+  color: var(--sw-ink);
+}
+
+dialog:not(.page) .note {
+  color: var(--sw-soft);
+}
+
+dialog:not(.page) .item {
+  background: transparent;
+  color: var(--sw-ink);
+}
+
+dialog:not(.page) .item:hover:not(:disabled) {
+  background: var(--sw-surface-hover);
+}
+
+dialog:not(.page) .items .item + .item {
+  box-shadow: 0 -1px var(--sw-border);
+}
+
+dialog:not(.page) .item svg {
+  color: var(--sw-gold);
+}
+
+dialog:not(.page) .item small {
+  color: var(--sw-soft);
+}
+
+dialog:not(.page) .drop {
+  background: var(--sw-input-bg);
+  border-color: var(--sw-border-strong);
+  color: var(--sw-ink);
+}
+
+dialog:not(.page) .drop:hover,
+dialog:not(.page) .drop.over {
+  border-color: var(--sw-gold);
+  background: var(--sw-surface-hover);
+}
+
+dialog:not(.page) .drop svg {
+  color: var(--sw-gold);
+}
+
+dialog:not(.page) input:not([type=checkbox],[type=range],[type=color],[type=file]),
+dialog:not(.page) select {
+  background: var(--sw-input-bg);
+  border-color: var(--sw-border-strong);
+  color: var(--sw-ink);
+}
+
+dialog:not(.page) button:where(:not(.primary, .plain, .link, .item, .danger, .choose)) {
+  background: var(--sw-surface-elevated);
+  border-color: var(--sw-border-strong);
+  color: var(--sw-ink);
+}
+
+dialog:not(.page) .primary {
+  background: var(--sw-accent-grad);
+  border: 0;
+  color: var(--sw-accent-ink);
+  font-weight: 660;
+  box-shadow: var(--sw-cta-shadow);
+}
+
+dialog:not(.page) .link {
+  color: var(--sw-gold);
+}
+
+dialog:not(.page) .ask {
+  background: var(--sw-surface-elevated);
+  border-color: var(--sw-border);
+  color: var(--sw-ink);
+}
+
+dialog:not(.page) .choose {
+  color: var(--sw-gold);
+  border-top-color: var(--sw-border);
+}
+
+dialog:not(.page) .col li svg {
+  background: #ffffff;
+  color: #16202e;
+}
+
+dialog:not(.page) #costTable th,
+dialog:not(.page) #costTable td {
+  border-bottom-color: var(--sw-border);
+}
+
+/* Capture / Scan intermediate modal */
+#scan {
+  background: var(--sw-surface-solid);
+  color: var(--sw-ink);
+}
+
+#scan h3 {
+  color: var(--sw-gold);
+}
+
+#scan .sc-card,
+#scan .sc-result,
+#scan .sc-assist,
+#scan .sc-advanced {
+  background: var(--sw-surface-elevated);
+  border-color: var(--sw-border);
+  color: var(--sw-ink);
+}
+
+#scan #sc-prompt {
+  background: var(--sw-input-bg);
+  border-color: var(--sw-border-strong);
+  color: var(--sw-ink);
+}
+
+/* ============================================================================
+   5. Responsive Polish
+   ============================================================================ */
+@media (max-width: 900px) {
+  body.signin {
+    grid-template: auto 1fr / minmax(0, 1fr);
+    overflow: auto;
+  }
+
+  body.signin .cover {
+    height: clamp(190px, 30vh, 260px);
+    padding: 1.2rem 1.4rem;
+  }
+
+  body.signin .cover p {
+    font-size: 1.85rem;
+    max-width: none;
+  }
+
+  body.signin main {
+    padding: 1.25rem 1.2rem 2rem;
+  }
+
+  body[data-page="home"] .top {
+    height: 62px;
+  }
+
+  #landing {
+    inset: 62px 0 0;
+  }
+
+  #landing .ways,
+  #landing .steps,
+  #landing .helps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+
+/* ============================================================================
+   6. ONE SET OF COLOUR NAMES FOR EVERY SCREEN
+   style.css and capture.css use these names, so each theme only fills them in.
+   ============================================================================ */
+/* Login, start page, menus and all windows: gold on black, or gold on white */
+:root body.signin,
+:root #landing,
+:root dialog,
+:root #accountMenu,
+:root #busy {
+  --green: var(--sw-gold);
+  --green2: var(--sw-gold-2);
+  --on: #ffffff;
+  --ink: var(--sw-ink);
+  --soft: var(--sw-soft);
+  --line: var(--sw-border);
+  --edge: var(--sw-border-strong);
+  --gold: var(--sw-gold);
+  --sheet: var(--sw-surface-solid);
+  --field: var(--sw-input-bg);
+  --hover: var(--sw-surface-hover);
+  --hoverline: var(--sw-border-strong);
+  --bubble: var(--sw-bg-2);
+  --mint: rgba(154, 110, 30, 0.13);
+  --wash: #f6eedd;
+  --yes: var(--sw-ok);
+  --fix: var(--sw-wait);
+  --no: var(--sw-danger);
+  --dockline: var(--sw-border-strong);
+}
+:root[data-theme="dark"] :is(body.signin, #landing, dialog, #accountMenu, #busy) {
+  --on: #14110a;
+  --mint: rgba(230, 190, 108, 0.16);
+  --wash: #161c2a;
+}
+
+/* The studio: white with violet, or night blue with light violet */
+:root[data-theme="dark"] .studio {
+  --green: #a79dff;
+  --green2: #bcb4ff;
+  --on: #14122b;
+  --mint: #2a2850;
+  --ink: #e8ecf5;
+  --soft: #a0aabf;
+  --line: #262e40;
+  --edge: #4b5670;
+  --gold: #a79dff;
+  --paper: #0b0f17;
+  --sheet: #141a27;
+  --field: #0e131e;
+  --hover: #1e2637;
+  --hoverline: #3c4760;
+  --stage: #0e121b;
+  --dockline: #2a3347;
+  --tool: #b9c2d6;
+  --tip: #14122b;
+  --veil: #0e121bd9;
+  --wash: #1a2133;
+  --bubble: #1f273a;
+  --yes: #4fd39c;
+  --fix: #f0bd5a;
+  --no: #ff8b76;
+  --near: 0 1px 2px #0006;
+  --float: 0 1px 2px #0006, 0 8px 24px #0007;
+  --over: 0 24px 70px #000b;
+  background: #0b0f17;
+}
+
+/* Small drawings of a home: the video result and the choice between plans */
+:root[data-theme="dark"] {
+  --room: #1d2537;
+  --room-on: #3a3322;
+  --room-wall: #dbe1ef;
+  --plan-living: #453b22;
+  --plan-bedroom: #2a3560;
+  --plan-kitchen: #4f3326;
+  --plan-bathroom: #1f4a4c;
+  --plan-hallway: #2a3040;
+  --plan-storage: #43392b;
+  --plan-outdoor: #28452a;
+  --plan-gap: #141a27;
+  --plan-wall: #dbe1ef;
+}
+
+/* Pressed and marked buttons in windows stay visible in both themes */
+dialog:not(.page) button[aria-pressed="true"],
+#scan #sc-shots button.done {
+  background: var(--mint);
+  border-color: var(--green);
+  color: var(--green);
+}
+#scan #sc-shots button[aria-pressed="true"],
+.ask .opts button[aria-pressed="true"],
+dialog:not(.page) button.done[aria-pressed="true"] {
+  background: var(--green);
+  color: var(--on);
+}
+dialog:not(.page) button:where(:not(.primary, .plain, .link, .item, .danger, .choose)):hover:not(:disabled):not([aria-pressed="true"]) {
+  background: var(--sw-surface-hover);
+  border-color: var(--sw-border-glow);
+}
+dialog .primary:hover:not(:disabled) {
+  filter: brightness(1.07);
+}
+dialog:not(.page) .choose {
+  background: var(--sw-surface-solid);
+}
+
+/* Pictures of plans keep their white paper in both themes, with marks that can be read on it */
+.sheet,
+#checkFrame,
+.col li svg {
+  background: #ffffff;
+  color: #16202e;
+  --yes: #1f7350;
+  --fix: #8a5a0c;
+  --no: #a8331d;
+}
+:root[data-theme="dark"] .col li svg {
+  box-shadow: none;
+}
+
+@media (max-width: 900px) {
+  body[data-page="home"] #homeNav { display: none; }
+  body[data-page="studio"] .top .brand .sw-brand-text { display: none; }
+  body[data-page="home"] .top > button.brand { --logo: 46px; width: auto; padding: 0.2rem 0.5rem; }
+  body.signin .cover .sw-brand-lockup { --logo: 58px; }
+  .top > button.sw-theme-toggle { width: auto; padding: 3px 4px; }
+  .top > .sw-theme-toggle .sw-theme-track,
+  .top > .sw-theme-toggle .sw-theme-icon { display: grid; }
+  .top > .sw-theme-toggle .sw-theme-thumb { display: block; }
+}
+@media (max-width: 760px) {
+  /* The studio has many buttons, so on a phone the switch shows one sign only */
+  [data-page="studio"] .top { gap: 0.2rem; }
+  [data-page="studio"] .top > button:not(.avatar, .sw-theme-toggle) { width: 36px; }
+  [data-page="studio"] .top > button.sw-theme-toggle { padding: 3px; }
+  [data-page="studio"] .top > .sw-theme-toggle .sw-theme-track { width: 28px; grid-template-columns: 1fr; }
+  :root[data-theme="dark"] [data-page="studio"] .top .sw-theme-thumb { transform: none; }
+  :root[data-theme="dark"] [data-page="studio"] .top > .sw-theme-toggle .sw-icon-sun,
+  :root[data-theme="light"] [data-page="studio"] .top > .sw-theme-toggle .sw-icon-moon { display: none; }
+}
+
+.studio #projectName:not(:focus) {
+  background: transparent;
+}
+.sheet .zoomer {
+  color: var(--ink);
+}
+#checkDialog .key {
+  --yes: #1f7350; /* the same green as on the picture */
+}
+#checkDialog .ask { border-left-color: #e8771a; }
+#checkDialog .ask.done { border-left-color: var(--green); }
+#checkDialog .ask.fixed { border-left-color: #3f8ae6; }
+#checkDialog .ask.undone { border-left-color: var(--edge); }
+dialog:not(.page) .sheet .choose {
+  background: var(--sw-surface-solid);
+}
+
+/* ============================================================================
+   7. THE LIGHT THEME IN DETAIL: ivory paper, gold edges and warm shadows
+   On black, light makes the depth. On ivory, edges, shadows and sunken boxes do.
+   ============================================================================ */
+:root[data-theme="light"] body[data-page="home"] .top {
+  background: linear-gradient(180deg, rgba(255, 253, 248, 0.94), rgba(252, 246, 234, 0.88));
+  border-bottom-color: rgba(184, 134, 42, 0.34);
+  box-shadow: 0 12px 32px -22px rgba(94, 64, 14, 0.5);
+}
+
+/* Cards */
+:root[data-theme="light"] #landing :is(.way, .steps figure, .helps > div, .tint .col),
+:root[data-theme="light"] dialog.page :is(.card, #users, .symbol),
+:root[data-theme="light"] dialog.page > form {
+  background: linear-gradient(180deg, #ffffff 0%, #fdf8ed 100%);
+  border-color: rgba(168, 122, 38, 0.27);
+}
+:root[data-theme="light"] #landing .way::after {
+  opacity: 0.75;
+  background: linear-gradient(90deg, transparent, #d9a94e, transparent);
+}
+:root[data-theme="light"] #landing :is(.way, .steps figure, .helps > div):hover {
+  border-color: var(--sw-border-glow);
+  box-shadow: 0 34px 64px -28px rgba(140, 96, 18, 0.5), 0 8px 20px -10px rgba(140, 96, 18, 0.2), 0 1px 0 #ffffff inset;
+}
+:root[data-theme="light"] #landing .way:hover::after {
+  opacity: 1;
+}
+
+/* Boxes inside a card lie a little lower than the card */
+:root[data-theme="light"] #landing .way .drop {
+  background: radial-gradient(ellipse 85% 60% at 50% 24%, rgba(236, 194, 104, 0.24), transparent 72%), #f9f2e3;
+  border-color: rgba(168, 122, 38, 0.4);
+  box-shadow: 0 2px 8px rgba(122, 86, 22, 0.08) inset;
+}
+:root[data-theme="light"] #landing :is(#photoWay, #videoWay) .drop {
+  border-color: rgba(168, 122, 38, 0.22);
+}
+:root[data-theme="light"] #landing #homeDrop:is(:hover, .over) {
+  background: radial-gradient(ellipse 85% 60% at 50% 24%, rgba(236, 194, 104, 0.42), transparent 74%), #fbf1da;
+  border-color: #b8862a;
+}
+:root[data-theme="light"] #landing #createText,
+:root[data-theme="light"] body.signin :is(.field input, #code) {
+  box-shadow: 0 2px 5px rgba(122, 86, 22, 0.07) inset;
+}
+:root[data-theme="light"] #landing #createText:focus,
+:root[data-theme="light"] body.signin :is(.field input, #code):focus {
+  border-color: #b8862a;
+  box-shadow: 0 0 0 3px rgba(214, 164, 64, 0.28);
+}
+
+/* Gold signs */
+:root[data-theme="light"] #landing :is(.way .drop, .helps) svg {
+  box-shadow: 0 12px 22px -9px rgba(168, 116, 24, 0.68), 0 0 0 1px rgba(150, 104, 24, 0.28) inset, 0 1px 0 1px rgba(255, 246, 220, 0.65) inset;
+}
+:root[data-theme="light"] #landing .primary:hover:not(:disabled),
+:root[data-theme="light"] body.signin #go.primary:hover:not(:disabled) {
+  box-shadow: 0 16px 32px -10px rgba(168, 116, 24, 0.75), 0 0 0 1px rgba(150, 104, 24, 0.34) inset, 0 1px 0 1px rgba(255, 246, 220, 0.6) inset;
+}
+:root[data-theme="light"] :is(.avatar, .sw-theme-thumb) {
+  border-color: rgba(150, 104, 24, 0.42);
+}
+:root[data-theme="light"] #landing :is(.ideas, .other) button:not(#carryOn) {
+  background: linear-gradient(180deg, #ffffff, #fcf5e6);
+  box-shadow: 0 6px 14px -9px rgba(94, 64, 14, 0.4);
+}
+:root[data-theme="light"] #landing :is(.ideas, .other) button:not(#carryOn):hover:not(:disabled) {
+  background: #fbf0d8;
+  border-color: #b8862a;
+}
+
+/* Sections */
+:root[data-theme="light"] #landing .part.tint {
+  background:
+    radial-gradient(ellipse 55% 60% at 88% 0%, rgba(230, 180, 80, 0.3), transparent 70%),
+    radial-gradient(ellipse 45% 55% at 4% 100%, rgba(28, 150, 108, 0.07), transparent 70%),
+    var(--sw-bg-2);
+}
+:root[data-theme="light"] .sw-footer {
+  background: linear-gradient(180deg, #f4ecdc, #ebe1cc);
+}
+
+/* Windows and menus */
+:root[data-theme="light"] :is(dialog:not(.page), #accountMenu, #busy .busyCard) {
+  background: linear-gradient(180deg, #ffffff 0%, #fdf8ee 100%);
+  border-color: rgba(168, 122, 38, 0.36);
+}
+:root[data-theme="light"] dialog:not(.page) .drop {
+  background: #f9f2e3;
+}
+
+:root[data-theme="light"] #scan :is(.sc-card, .sc-assist, .sc-advanced) {
+  background: #faf3e4;
+  border: 1px solid rgba(168, 122, 38, 0.24);
+}
+
+/* The studio: white panels that stand clear of a soft violet-grey table */
+:root[data-theme="light"] .studio {
+  --stage: #e9ebf5;
+  --line: #d9dcea;
+  --dockline: #d5d8ea;
+  --near: 0 1px 2px #1a1c4a14;
+  --float: 0 1px 2px #1a1c4a1c, 0 14px 32px -10px #2a2a6b3d;
+  --over: 0 28px 70px -12px #1a1c4a59;
+}
+:root[data-theme="light"] .studio .top {
+  background: linear-gradient(180deg, #ffffff, #fafaff);
+  box-shadow: 0 10px 28px -20px #2a2a6b80;
+}
+:root[data-theme="light"] .studio #panel {
+  background: linear-gradient(180deg, #ffffff, #f8f8fe);
+}
+:root[data-theme="light"] .studio :is(.top, #panel, .views, #photoPanel, #chat) :is(.primary, .views button[aria-pressed="true"]):not(:disabled),
+:root[data-theme="light"] .studio .views button[aria-pressed="true"] {
+  background: linear-gradient(135deg, #6759ee, #4a3dd4);
+  box-shadow: 0 8px 18px -8px #4c3fd899, 0 1px 0 #ffffff40 inset;
+}

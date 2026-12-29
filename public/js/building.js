@@ -92,11 +92,15 @@ function bridge(run, grid) {
 // Where a stair needs a rail: every side of a step or landing with no wall and no other step beside it.
 export function stairRails(run, grid) {
   const sides = [], T = run.treads;
+  const open = (t, x, z) => { const c = grid.cells[cellIn(grid, x, z)]; if (c === undefined || c === -1) return false; const by = T.find((q) => q !== t && x > q.x1 && x < q.x2 && z > q.z1 && z < q.z2); return !by || (Math.abs(by.y - t.y) >= run.step * 1.6 && by.y <= t.y); };
   for (const t of T) for (const [x1, z1, x2, z2, ox, oz] of [[t.x1, t.z1, t.x2, t.z1, 0, -1], [t.x1, t.z2, t.x2, t.z2, 0, 1], [t.x1, t.z1, t.x1, t.z2, -1, 0], [t.x2, t.z1, t.x2, t.z2, 1, 0]]) {
     if (!t.landing && (t.along ? oz : ox)) continue; // the way up and down
-    const x = (x1 + x2) / 2 + ox * 0.14, z = (z1 + z2) / 2 + oz * 0.14, c = grid.cells[cellIn(grid, x, z)]; if (c === undefined || c === -1) continue;
-    const by = T.find((q) => q !== t && x > q.x1 && x < q.x2 && z > q.z1 && z < q.z2); if (by && Math.abs(by.y - t.y) < run.step * 1.6) continue; if (by && by.y > t.y) continue;
-    sides.push({ x1, z1, x2, z2, y: t.y, slope: t.landing ? 0 : t.up, along: t.along, flight: t.landing ? null : t.flight, ox, oz });
+    const more = { y: t.y, slope: t.landing ? 0 : t.up, along: t.along, flight: t.landing ? null : t.flight, ox, oz };
+    if (!t.landing) { if (open(t, (x1 + x2) / 2 + ox * 0.14, (z1 + z2) / 2 + oz * 0.14)) sides.push({ x1, z1, x2, z2, ...more }); continue; }
+    // Beside a landing flights arrive and leave: only what is left between them and beside them gets a rail.
+    const flat = z1 === z2, [a, b] = flat ? [x1, x2] : [z1, z2], cuts = [...new Set([a, ...T.filter((q) => q !== t).flatMap((q) => (flat ? [q.x1, q.x2] : [q.z1, q.z2])).filter((v) => v > a && v < b), b])].sort((p, q) => p - q), parts = [];
+    for (let i = 0; i + 1 < cuts.length; i++) { const n = Math.max(1, Math.ceil((cuts[i + 1] - cuts[i]) / CELL)), one = (cuts[i + 1] - cuts[i]) / n; for (let k = 0; k < n; k++) { const p = cuts[i] + one * k, m = p + one / 2, last = parts.at(-1); if (!open(t, flat ? m : x1 + ox * 0.14, flat ? z1 + oz * 0.14 : m)) continue; if (last && Math.abs(last[1] - p) < 1e-6) last[1] = p + one; else parts.push([p, p + one]); } }
+    for (const [p, q] of parts) if (q - p > 0.12) sides.push(flat ? { x1: p, z1, x2: q, z2, ...more } : { x1, z1: p, x2, z2: q, ...more });
   }
   // The steps of one flight share a single sloping handrail.
   const rails = [];
@@ -116,7 +120,7 @@ export function stairFault(levels, i) {
     if (!fault) break;
   }
   if (fault) return fault;
-  const drawn = U.geo.stairs.flat(); if (drawn.length && !drawn.some((f) => U.wells.some((q) => overlap(f, q) > 0))) return 'The stairs drawn on the two floors are not above each other. Line up the floors, or check the stairs.';
+  const drawn = U.geo.stairs.flat(); if (!U.geo.drawn && drawn.length && !drawn.some((f) => U.wells.some((q) => overlap(f, q) > 0))) return 'The stairs drawn on the two floors are not above each other. Line up the floors, or check the stairs.';
   return null;
 }
 // Makes one staircase of what two floors show. A plan cuts its stairs off where they pass overhead, and often only the
@@ -222,6 +226,11 @@ export function createWalker(levels, items) {
     }
     return { walls, ramp, climb, hole, blocked: [bare, grow(full)] };
   });
+  // The cells of two floors rarely lie exactly above each other. A cell at the edge of the stairs that has no step under it is
+  // floor, or else a gap of one cell would keep people from leaving the last step.
+  levels.forEach((L, f) => { const low = levels[f - 1], M = maps[f]; if (!low) return; for (let k = 0; k < M.hole.length; k++) if (M.hole[k]) {
+    const x = ((k % L.grid.cols) + 0.5) * CELL, z = (Math.floor(k / L.grid.cols) + 0.5) * CELL; if (L.voids.some((v) => x > v.x1 - CELL && x < v.x2 + CELL && z > v.z1 - CELL && z < v.z2 + CELL)) continue;
+    const c = cellIn(low.grid, x + L.off.x - low.off.x, z + L.off.z - low.off.z); if (c < 0 || maps[f - 1].ramp[c] !== maps[f - 1].ramp[c]) M.hole[k] = 0; } });
   let furniture = 1;
   const inside = (r, x, z) => x > r.x1 && x < r.x2 && z > r.z1 && z < r.z2, G = levels[0].geo, plinth = levels.plinth;
   // Height of open ground, a porch or outside steps, by the lowest floor's metres.
@@ -267,4 +276,21 @@ export function createWalker(levels, items) {
   function straight(a, b) { const d = Math.hypot(b.x - a.x, b.z - a.z); let y = a.y; for (let t = 0.01; t < d; t += 0.01) { const s = stand(a.x + ((b.x - a.x) * t) / d, a.z + ((b.z - a.z) * t) / d, y); if (!s) return null; y = s.y; } const e = stand(b.x, b.z, y); return e && Math.abs(e.y - b.y) < 0.3 ? e : null; }
   function smooth(path) { const pts = [path[0]]; let i = 0; while (i < path.length - 1) { let j = Math.min(path.length - 1, i + 90); while (j > i + 1 && !straight(path[i], path[j])) j -= j - i > 20 ? 4 : 1; j = Math.max(i + 1, j); pts.push(path[j]); i = j; } return pts; }
   return { on, stand, search, smooth, straight, centre, id, outdoors, blocked: (f) => maps[f].blocked[furniture], setFurniture(v) { furniture = v ? 1 : 0; } };
+}
+
+// Whether a wall cell lies under a balcony railing only, so that no ceiling or roof belongs above it.
+export function underSky(level, k) {
+  const { geo, grid, rooms } = level; if (!geo.drawn || grid.cells[k] >= 0) return false; const x = k % grid.cols, y = (k - x) / grid.cols; let sky = false;
+  for (let j = Math.max(0, y - 2); j <= Math.min(grid.rows - 1, y + 2); j++) for (let i = Math.max(0, x - 2); i <= Math.min(grid.cols - 1, x + 2); i++) { const v = grid.cells[j * grid.cols + i]; if (v > 0) { if (rooms[v - 1]?.type !== 'outdoor') return false; sky = true; } } return sky;
+}
+
+// The stretches of a wall that are only the railing of a balcony: a balcony on one side, open air (or another balcony) on
+// the other. Only in homes the app drew itself; on an uploaded plan the walls stay as they were drawn. [[from, to]] in metres.
+export function railings(level, w) {
+  const { geo, grid, rooms } = level; if (!geo.drawn || !rooms.some((r) => r.type === 'outdoor')) return [];
+  const ux = (w.x2 - w.x1) / w.len, uz = (w.z2 - w.z1) / w.len, d = w.t / 2 + CELL * 1.5, n = Math.max(1, Math.round(w.len / CELL)), step = w.len / n;
+  const beside = (l, s) => { const i = Math.floor((w.x1 + ux * l - uz * d * s) / CELL), j = Math.floor((w.z1 + uz * l + ux * d * s) / CELL), v = i < 0 || j < 0 || i >= grid.cols || j >= grid.rows ? 0 : grid.cells[j * grid.cols + i]; return v < 0 ? null : v === 0 ? 'air' : rooms[v - 1]?.type === 'outdoor' ? 'balcony' : 'room'; };
+  const marks = [...Array(n)].map((_, i) => { const a = beside((i + 0.5) * step, 1), b = beside((i + 0.5) * step, -1); return a === 'room' || b === 'room' ? false : a && b ? a === 'balcony' || b === 'balcony' : null; });
+  const near = (i, by) => { let k = i; while (marks[k] === null) k += by; return marks[k]; }, low = marks.map((v, i) => v ?? ((near(i, -1) ?? near(i, 1) ?? false) && (near(i, 1) ?? near(i, -1) ?? false))); // where another wall crosses, the higher one counts
+  const out = []; low.forEach((v, i) => { if (!v) return; if (out.at(-1)?.[1] === i) out.at(-1)[1] = i + 1; else out.push([i, i + 1]); }); return out.map(([a, b]) => [a * step, b * step]);
 }
