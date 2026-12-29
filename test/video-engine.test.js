@@ -758,3 +758,56 @@ test('stairs of a filmed home can be climbed on every floor and do not stand in 
     assert.equal(levels.length, 3); assert.equal(stairFault(levels, 0), null, name); assert.equal(stairFault(levels, 1), null, name);
   }
 });
+test('spoken "opposite to that bedroom" places rooms 180 degrees apart and perpendicular upper floors auto-rotate to fit Floor 1', () => {
+  const base = expandLayoutReply({
+    u: 'ft',
+    tx: 'Hall 20 by 21 with a U-shaped staircase. Dining 10 by 10. Kitchen 8 by 10. Upstairs hall 10 by 16. To the left side we have a bedroom of 16 by 16, master bedroom. Opposite to that bedroom we have another bedroom of 10 by 16.',
+    rooms: [
+      { i: 0, fl: 0, stair: true, stairShape: 'u', t: 'living', n: 'Hall', wm: 20, dm: 21, sz: 'xl', p: -1, s: 1 },
+      { i: 1, fl: 0, stair: false, t: 'dining', n: 'Dining', wm: 10, dm: 10, sz: 'm', p: 0, s: 1 },
+      { i: 2, fl: 0, stair: false, t: 'kitchen', n: 'Kitchen', wm: 8, dm: 10, sz: 's', p: 1, s: 1 },
+      { i: 3, fl: 1, stair: true, stairShape: 'u', t: 'hallway', n: 'Upper Hall', wm: 10, dm: 16, sz: 'l', p: 0, s: 4 },
+      { i: 4, fl: 1, stair: false, t: 'bedroom', n: 'Master Bedroom', wm: 16, dm: 16, sz: 'xl', p: 3, s: 1 },
+      { i: 5, fl: 1, stair: false, t: 'bedroom', n: 'Bedroom 2', wm: 10, dm: 16, sz: 'l', p: 3, s: 2 },
+    ],
+  });
+  const oriented = applyOrientationReply(base.rooms, {
+    links: [
+      { i: 1, from: 0, turn: 'straight', pass: true, exitCheck: 'open', transcriptCheck: 'dining' },
+      { i: 2, from: 1, turn: 'straight', pass: true, exitCheck: 'open', transcriptCheck: 'kitchen' },
+      { i: 3, from: 0, turn: 'straight', pass: true, exitCheck: 'stairs', transcriptCheck: 'upstairs' },
+      { i: 4, from: 3, turn: 'left', pass: false, exitCheck: 'door', transcriptCheck: 'To the left side we have a bedroom of 16 by 16, master bedroom' },
+      { i: 5, from: 3, turn: 'straight', pass: false, exitCheck: 'door', transcriptCheck: 'Opposite to that bedroom we have another bedroom of 10 by 16' },
+    ],
+  });
+  assert.equal(oriented.rooms[4].side, 0, 'Master Bedroom is left of entering Upper Hall (top/0)');
+  assert.equal(oriented.rooms[5].side, 2, 'Bedroom 2 is 180 degrees opposite Master Bedroom (bottom/2), not adjacent');
+  // "opposite wall" must NOT trigger sibling override.
+  const wallOnly = applyOrientationReply(base.rooms, {
+    links: [
+      { i: 4, from: 3, turn: 'left', pass: false, exitCheck: 'door', transcriptCheck: 'left bedroom' },
+      { i: 5, from: 3, turn: 'straight', pass: false, exitCheck: 'door', transcriptCheck: 'opposite wall straight ahead' },
+    ],
+  });
+  assert.equal(wallOnly.rooms[5].side, 1, 'generic "opposite wall" leaves turn untouched');
+  const entered = enterFromBelow(oriented.rooms).map((rm) => ({
+    ...rm, height: 2.7, cameraHeight: 1.45, fov: 58, offset: 0, shots: [{ src: 'x', hash: Array(96).fill(0) }],
+  }));
+  const proj = buildProject(entered);
+  const [f0, f1] = proj.floors.map((f) => f.plan);
+  const [L0, L1] = stack([f0, f1]);
+  const span = (L, off = { x: 0, z: 0 }) => ({
+    x1: Math.min(...L.geo.walls.flatMap((w) => [w.x1 + off.x, w.x2 + off.x])),
+    x2: Math.max(...L.geo.walls.flatMap((w) => [w.x1 + off.x, w.x2 + off.x])),
+    z1: Math.min(...L.geo.walls.flatMap((w) => [w.z1 + off.z, w.z2 + off.z])),
+    z2: Math.max(...L.geo.walls.flatMap((w) => [w.z1 + off.z, w.z2 + off.z])),
+  });
+  const b0 = span(L0), b1 = span(L1, L1.off);
+  assert.ok(b1.x1 >= b0.x1 - 0.01 && b1.x2 <= b0.x2 + 0.01 && b1.z1 >= b0.z1 - 0.01 && b1.z2 <= b0.z2 + 0.01, `Floor 2 ${JSON.stringify(b1)} fits inside Floor 1 ${JSON.stringify(b0)}`);
+  assert.equal(f0.stairs.length, 2, 'U-shaped stairs placed on Floor 1');
+  assert.equal(f1.stairs.length, 2, 'matching stairs mirrored to Floor 2');
+  assert.ok(f1.stairs.every((s) => s.down === true));
+  assert.equal(L0.runs.length, 1);
+  assert.ok(L1.wells.length > 0);
+  assert.equal(stairFault([L0, L1], 0), null);
+});

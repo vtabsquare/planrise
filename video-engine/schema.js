@@ -270,7 +270,40 @@ export function expandLayoutReply(compact, roomCount = 0) {
 
 const TURNS = ['straight', 'left', 'right', 'back'];
 const TURN_DELTA = { straight: 0, right: 1, back: 2, left: 3 }; // clockwise in screen coords: 0=N/top, 1=E/right, 2=S/bottom, 3=W/left
+const OPPOSITE_REF = /\b(?:opposite(?:\s+to)?|across\s+from)\s+(?:the\s+|that\s+|this\s+|our\s+|my\s+)?([^,.;\n]{2,40})/gi;
 
+// Resolves explicit spoken "opposite to <room>" / "across from <room>" clues against a room connected
+// to `parent` on the same floor so two opposite rooms sit 180° apart instead of 90° adjacent.
+function oppositeSide(rooms, i, parent, text) {
+  if (!text) return null;
+  const s = String(text);
+  const myFl = rooms[i].floorLevel ?? 0;
+  const cands = [];
+  for (let k = 0; k < i; k++) {
+    if (k === parent || (rooms[k].floorLevel ?? 0) !== myFl) continue;
+    const isSibling = rooms[k].parent === parent && rooms[k].side >= 0 && rooms[k].side < 4;
+    const isEntry = rooms[parent]?.parent === k && rooms[parent].side >= 0 && rooms[parent].side < 4;
+    if (isSibling || isEntry) cands.push({ k, isSibling, norm: digits(String(rooms[k].name || '')).replace(/\s+/g, ' ').trim() });
+  }
+  if (!cands.length) return null;
+  for (const m of s.matchAll(new RegExp(OPPOSITE_REF.source, 'gi'))) {
+    if (/\b(?:not|never)\s+$/i.test(s.slice(Math.max(0, m.index - 8), m.index))) continue;
+    const phrase = m[1].split(/\b(?:we|there|you|is|are|has|have|was|lies|sits|leads|opens)\b/i)[0].trim();
+    const norm = digits(phrase).replace(/\s+/g, ' ').trim();
+    if (!norm) continue;
+    let pick = cands.findLast((c) => c.norm && c.norm === norm);
+    if (!pick && norm.length >= 4) {
+      const hits = cands.filter((c) => c.norm && c.norm.includes(norm));
+      if (hits.length === 1) pick = hits[0];
+    }
+    if (!pick) {
+      const kind = spokenType(phrase);
+      if (kind) pick = cands.findLast((c) => c.isSibling && rooms[c.k].type === kind) ?? cands.findLast((c) => rooms[c.k].type === kind);
+    }
+    if (pick) return pick.isSibling ? (rooms[pick.k].side + 2) % 4 : rooms[parent].side;
+  }
+  return null;
+}
 
 // Deterministic turtle-geometry converter: applies relative walking turns ("straight"|"left"|"right"|"back")
 // onto Pass 1 rooms so the resulting 2D layout is non-mirrored, cycle-free, and collision-free.
@@ -303,11 +336,12 @@ export function applyOrientationReply(baseRooms, orient) {
     const lkFromOk = Number.isInteger(lk.from) && lk.from >= 0 && lk.from < i && (rooms[lk.from].floorLevel ?? 0) === myFl;
     const parent = lkFromOk ? lk.from : rooms[i].parent;
     const turn = TURNS.includes(lk.turn) ? lk.turn : 'straight';
-    const desired = (heading[parent] + TURN_DELTA[turn]) % 4;
     const taken = usedSides.get(parent) ?? new Set();
     if (!usedSides.has(parent)) usedSides.set(parent, taken);
     // Reserve the wall where the parent itself was entered (only when entered horizontally, side < 4).
     if (parent > 0 && rooms[parent].side < 4) taken.add((rooms[parent].side + 2) % 4);
+    const opp = oppositeSide(rooms, i, parent, lk.transcriptCheck);
+    const desired = opp !== null && !taken.has(opp) ? opp : (heading[parent] + TURN_DELTA[turn]) % 4;
     const chosen = !taken.has(desired) ? desired : ([desired, 1, 0, 2, 3].find((c) => !taken.has(c)) ?? desired);
     taken.add(chosen);
     rooms[i].parent = parent;

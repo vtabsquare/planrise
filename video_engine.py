@@ -279,6 +279,44 @@ def expand_layout(a, room_count=0):
     return {"rooms": rooms, "transcript": transcript, "note": tidy(a.get("note"), 160)}
 
 
+OPPOSITE_REF = re.compile(r"\b(?:opposite(?:\s+to)?|across\s+from)\s+(?:the\s+|that\s+|this\s+|our\s+|my\s+)?([^,.;\n]{2,40})", re.I)
+
+
+def opposite_side(rooms, i, parent, text):
+    if not text:
+        return None
+    s, level = str(text), rooms[i].get("floorLevel") or 0
+    cands = []
+    for k in range(i):
+        if k == parent or (rooms[k].get("floorLevel") or 0) != level:
+            continue
+        sibling = rooms[k]["parent"] == parent and 0 <= rooms[k]["side"] < 4
+        entry = rooms[parent]["parent"] == k and 0 <= rooms[parent]["side"] < 4
+        if sibling or entry:
+            cands.append((k, sibling, re.sub(r"\s+", " ", digits(str(rooms[k].get("name") or ""))).strip()))
+    if not cands:
+        return None
+    for m in OPPOSITE_REF.finditer(s):
+        if re.search(r"\b(?:not|never)\s+$", s[max(0, m.start() - 8):m.start()], re.I):
+            continue
+        phrase = re.split(r"\b(?:we|there|you|is|are|has|have|was|lies|sits|leads|opens)\b", m[1], flags=re.I)[0].strip()
+        norm = re.sub(r"\s+", " ", digits(phrase)).strip()
+        if not norm:
+            continue
+        pick = next((c for c in reversed(cands) if c[2] and c[2] == norm), None)
+        if not pick and len(norm) >= 4:
+            hits = [c for c in cands if c[2] and norm in c[2]]
+            if len(hits) == 1:
+                pick = hits[0]
+        if not pick:
+            kind = spoken_type(phrase)
+            if kind:
+                pick = next((c for c in reversed(cands) if c[1] and rooms[c[0]].get("type") == kind), None) or next((c for c in reversed(cands) if rooms[c[0]].get("type") == kind), None)
+        if pick:
+            return (rooms[pick[0]]["side"] + 2) % 4 if pick[1] else rooms[parent]["side"]
+    return None
+
+
 def apply_orientation(base, orient):
     """Turns taken while walking ("left", "straight" ...) become walls of the plan."""
     if not isinstance(orient, dict):
@@ -298,9 +336,11 @@ def apply_orientation(base, orient):
         link, level = links[i], room.get("floorLevel") or 0
         parent = int(link["from"]) if whole(link.get("from"), 0, i - 1) and (rooms[int(link["from"])].get("floorLevel") or 0) == level else room["parent"]
         turn = link.get("turn") if isinstance(link.get("turn"), str) else ""
-        wanted, taken = (heading[parent] + turns.get(turn, 0)) % 4, walls.setdefault(parent, set())
+        taken = walls.setdefault(parent, set())
         if parent > 0 and rooms[parent]["side"] < 4:
             taken.add((rooms[parent]["side"] + 2) % 4)
+        opp = opposite_side(rooms, i, parent, link.get("transcriptCheck"))
+        wanted = opp if opp is not None and opp not in taken else (heading[parent] + turns.get(turn, 0)) % 4
         wall = next((s for s in (wanted, 1, 0, 2, 3) if s not in taken), wanted)
         taken.add(wall)
         room["parent"], room["side"], heading[i] = parent, wall, wall

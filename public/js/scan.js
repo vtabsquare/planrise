@@ -137,10 +137,90 @@ function stairFlights(shape, width, length) {
   return [{ x1: 0, x2: Math.min(.95,Math.max(.75,width*.42)), y1: 0, y2: long, along: 1, up: -1 }];
 }
 
+// Rotates one upper floor's rooms by `rot` clockwise 90° turns (swapping width/depth on odd turns)
+// so a floor filmed without a shared compass lines up with Floor 1 instead of hanging perpendicularly.
+function rotateFloor(rooms, indices, rot) {
+  if (!rot) return rooms;
+  const set = new Set(indices);
+  return rooms.map((r, i) => {
+    if (!set.has(i)) return r;
+    let { side, offset = 0, width, depth } = r;
+    let tags = (r.tags || []).map((t) => ({ ...t }));
+    for (let step = 0; step < rot; step++) {
+      if (side < 4) {
+        offset = side % 2 ? -offset : offset;
+        side = (side + 1) % 4;
+      }
+      [width, depth] = [depth, width];
+      tags = tags.map((t) => (t.side < 4 ? { ...t, fraction: t.side % 2 ? 1 - t.fraction : t.fraction, side: (t.side + 1) % 4 } : t));
+    }
+    return { ...r, side, offset, width, depth, tags };
+  });
+}
+
+function alignUpperFloors(rawRooms) {
+  let rooms = rawRooms, boxes = arrange(rooms);
+  const maxFloor = Math.max(...boxes.map((b) => b.floor));
+  if (maxFloor < 1) return { rooms, boxes };
+  const area = (q) => Math.max(0, q.x2 - q.x1) * Math.max(0, q.y2 - q.y1);
+  const hitArea = (a, b) => Math.max(0, Math.min(a.x2, b.x2) - Math.max(a.x1, b.x1)) * Math.max(0, Math.min(a.y2, b.y2) - Math.max(a.y1, b.y1));
+  const rectOf = (b) => ({ x1: b.x, y1: b.y, x2: b.x + b.w, y2: b.y + b.h });
+  const boxOf = (list) => ({
+    x1: Math.min(...list.map((b) => b.x)), y1: Math.min(...list.map((b) => b.y)),
+    x2: Math.max(...list.map((b) => b.x + b.w)), y2: Math.max(...list.map((b) => b.y + b.h)),
+  });
+  const f0 = boxes.filter((b) => b.floor === 0), f0Rects = f0.map(rectOf), b0 = boxOf(f0);
+  const scoreFor = (candBoxes, indices, entryIdx) => {
+    const ff = indices.map((i) => candBoxes[i]), bf = boxOf(ff);
+    const overX = bf.x1 < b0.x1 - 0.05 || bf.x2 > b0.x2 + 0.05;
+    const overY = bf.y1 < b0.y1 - 0.05 || bf.y2 > b0.y2 + 0.05;
+    const dx = overX ? (b0.x1 + b0.x2) / 2 - (bf.x1 + bf.x2) / 2 : 0;
+    const dy = overY ? (b0.y1 + b0.y2) / 2 - (bf.y1 + bf.y2) / 2 : 0;
+    const shifted = (b) => ({ x1: b.x + dx, y1: b.y + dy, x2: b.x + b.w + dx, y2: b.y + b.h + dy });
+    let bboxOver = 0, roomOver = 0;
+    for (const b of ff) {
+      const p = shifted(b), a = area(p);
+      bboxOver += Math.max(0, a - hitArea(p, b0));
+      roomOver += Math.max(0, a - f0Rects.reduce((s, q) => s + hitArea(p, q), 0));
+    }
+    const upStair = shifted(candBoxes[entryIdx]), lowStair = rectOf(candBoxes[rooms[entryIdx].parent]);
+    const stairOverlap = hitArea(upStair, lowStair);
+    const stairMiss = Math.max(0, area(upStair) - stairOverlap);
+    const stairTarget = Math.min(area(upStair), area(lowStair));
+    return { bboxOver: round(bboxOver), stairMiss: round(stairMiss), stairOverlap: round(stairOverlap), stairTarget: round(stairTarget), roomOver: round(roomOver) };
+  };
+  for (let f = 1; f <= maxFloor; f++) {
+    const indices = boxes.map((b, i) => (b.floor === f ? i : -1)).filter((i) => i >= 0);
+    const entryIdx = indices.find((i) => rooms[i].side === 4);
+    if (entryIdx === undefined) continue;
+    const stairLinked = Boolean(rooms[entryIdx].hasStairs || rooms[rooms[entryIdx].parent]?.hasStairs);
+    const allChecked = indices.every((i) => rooms[i].checked === true);
+    if (!stairLinked || allChecked) continue;
+    const base = scoreFor(boxes, indices, entryIdx);
+    // Keep the original orientation when it already fits inside Floor 1 with strong stair overlap.
+    if (base.bboxOver <= 0.05 && base.stairOverlap >= base.stairTarget * 0.5) continue;
+    let best = { rot: 0, score: base, rooms, boxes };
+    for (const rot of [1, 2, 3]) {
+      const candRooms = rotateFloor(rooms, indices, rot);
+      let candBoxes;
+      try { candBoxes = arrange(candRooms); } catch { continue; }
+      const score = scoreFor(candBoxes, indices, entryIdx);
+      const better = score.bboxOver < best.score.bboxOver - 0.05
+        || (Math.abs(score.bboxOver - best.score.bboxOver) <= 0.05 && (
+          score.stairMiss < best.score.stairMiss - 0.05
+          || (Math.abs(score.stairMiss - best.score.stairMiss) <= 0.05 && score.roomOver < best.score.roomOver - 0.05)
+        ));
+      if (better) best = { rot, score, rooms: candRooms, boxes: candBoxes };
+    }
+    rooms = best.rooms; boxes = best.boxes;
+  }
+  return { rooms, boxes };
+}
+
 // Coalesce collinear wall runs so partial shared walls render only once.
-export function buildProject(rooms) {
-  if (!rooms.length) throw Error('Capture a room first.');
-  const boxes = arrange(rooms), floors = [];
+export function buildProject(rawRooms) {
+  if (!rawRooms.length) throw Error('Capture a room first.');
+  const { rooms, boxes } = alignUpperFloors(rawRooms), floors = [];
   const ox = Math.min(...boxes.map(q=>q.x)) - 1, oy = Math.min(...boxes.map(q=>q.y)) - 1;
   const X = x => round((x-ox)*50), Y = y => round((y-oy)*50);
   for (let f=0; f<=Math.max(...boxes.map(b=>b.floor)); f++) {

@@ -13,7 +13,22 @@ export function analyzeInWorker(input) {
   });
 }
 
-export async function sha256Hex(text) { return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join(''); }
+export async function sha256Hex(text) {
+  if (globalThis.crypto?.subtle?.digest) {
+    return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  // Fallback for plain HTTP IP origins where WebCrypto subtle is unavailable.
+  // The server always recomputes its own authoritative SHA-256 cache key with node:crypto.
+  let h1 = 0x811c9dc5, h2 = 0x9e3779b9, h3 = 0x85ebca6b, h4 = 0xc2b2ae35;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ (c + i), 0x85ebca6b) >>> 0;
+    h3 = Math.imul(h3 ^ (c ^ (h1 >>> 13)), 0xc2b2ae35) >>> 0;
+    h4 = Math.imul(h4 ^ (c + (h2 >>> 7)), 0x27d4eb2f) >>> 0;
+  }
+  return [h1, h2, h3, h4, (h1 ^ h3) >>> 0, (h2 ^ h4) >>> 0, (h1 + h2) >>> 0, (h3 + h4) >>> 0].map((v) => v.toString(16).padStart(8, '0')).join('');
+}
 // Never fails: without an answer the draft made on this device simply stays.
 export async function analyzeWithVideoEngine({ contactSheet, meta }, { signal } = {}) {
   const local = (reason) => ({ source: 'local-fallback', reason, patch: null });
