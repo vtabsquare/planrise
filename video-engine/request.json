@@ -3,7 +3,7 @@
  "schema": {
   "type": "object",
   "properties": {
-   "t": { "type": "string", "enum": ["living", "bedroom", "kitchen", "bathroom", "dining", "office", "hallway", "garage", "storage", "outdoor", "other"] },
+   "t": { "type": "string", "enum": ["living", "open", "bedroom", "kitchen", "bathroom", "dining", "office", "hallway", "garage", "storage", "outdoor", "other"] },
    "sh": { "type": "string", "enum": ["r", "l", "c"] },
    "f": { "type": "string", "enum": ["wood", "oak", "tile", "marble", "carpet", "concrete", "stone", "laminate", "other"] },
    "w": { "type": "string" },

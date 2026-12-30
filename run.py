@@ -24,8 +24,8 @@ from video_engine import VideoEngine
 
 HERE = Path(__file__).resolve().parent
 PUBLIC = HERE / "public"
-MAX_BODY = 6 * 1024 * 1024
-PER_HOUR = {"read": 20, "fix": 30, "chat": 60, "photos": 30, "layout": 30, "rooms": 60, "step": 120, "scan": 20}
+MAX_BODY = 16 * 1024 * 1024  # the sound of a ten minute video
+PER_HOUR = {"read": 20, "fix": 30, "chat": 60, "photos": 30, "layout": 30, "rooms": 60, "step": 120, "scan": 20, "listen": 20, "look": 40}
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/interactions"
 # Set here because Windows can report the wrong type for .js, which stops the page loading.
 TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
@@ -74,20 +74,33 @@ def extract_text(reply):
     return text
 
 
-def ask(task, parts):
+def ask(task, parts, vote=0):
     shared = json.loads((HERE / "ai-request.json").read_text(encoding="utf-8"))
     shared = shared if task == "read" else shared[task]
     # How hard the AI thinks before it answers. Its own default is high, which can take minutes.
     thinking = os.environ.get("GEMINI_THINKING")
     thinking = thinking if thinking in ("low", "medium", "high") else shared.get("thinking", "low")
+    # A task can name more models. Each of them has its own free limit, and none of them may use up the time of the others.
+    more, each = shared.get("models"), 60
     seconds = int(os.environ.get("GEMINI_SECONDS") or 0) or 90
+    seconds = max(seconds, 170) if more else seconds
     # Free models are often busy or used up for the day; then the next one is asked.
     backup = os.environ.get("GEMINI_BACKUP", "gemini-3.8-flash,gemini-3.5-flash-lite").split(",")
     models = dict.fromkeys([os.environ.get("GEMINI_MODEL") or "gemini-helium", *(m.strip() for m in backup if m.strip())])
+    models = list(models)
+    if more:
+        models = list(dict.fromkeys([*models[:-1], *more, *models[-1:]]))
     # Where it matters most, a model that was only busy is asked a second time.
     again, busy, asked = shared.get("again"), set(), set()
     end, codes, late = time.monotonic() + seconds, [], Problem(504, f"The AI did not answer within {seconds} seconds.")
-    for model in [*models, *(models if again else [])]:
+    # The weakest models (`last`) come after that.
+    last = shared.get("last", [])
+    good = [m for m in models if m not in last]
+    # With the same seed, the same model gives the same answer to the same video. Other votes get another seed.
+    fixed = {} if shared.get("seed") is None else {"seed": shared["seed"] + vote}
+    order = [*good, *(good if again else []), *last, *(last if again else [])]
+    while order:
+        model = order.pop(0)
         if model in asked:
             if model not in busy:
                 continue
@@ -100,31 +113,41 @@ def ask(task, parts):
             "model": model,
             "store": False,  # the API keeps requests by default
             "input": [{"type": "text", "text": shared["prompt"]}, *parts],
-            "generation_config": {"thinking_level": thinking},
+            "generation_config": {"thinking_level": thinking, **fixed},
             "response_format": {"type": "text", "mime_type": "application/json", "schema": shared["schema"]},
         }
         request = urllib.request.Request(os.environ.get("GEMINI_URL") or GEMINI_URL, json.dumps(body).encode(), {
             "x-goog-api-key": os.environ["GEMINI_API_KEY"], "Content-Type": "application/json", "Api-Revision": "2026-05-20"})
         try:
-            with urllib.request.urlopen(request, timeout=left) as response:
+            with urllib.request.urlopen(request, timeout=min(left, each) if more else left) as response:
                 reply = response.read()
         except urllib.error.HTTPError as e:
-            print("Gemini error", model, e.code, e.read(500).decode("utf-8", "replace"), file=sys.stderr)
+            why = e.read(500).decode("utf-8", "replace")
+            if e.code == 400 and fixed and "seed" in why.lower():  # a model that does not know it
+                fixed = {}
+                asked.discard(model)
+                order.insert(0, model)
+                continue
+            print("Gemini error", model, e.code, why, file=sys.stderr)
             codes.append(e.code)
             if e.code == 503:
                 busy.add(model)
             if e.code in (404, 429, 500, 502, 503, 504):
                 continue
             break
-        except TimeoutError:
-            raise late
-        except urllib.error.URLError as e:
-            if isinstance(e.reason, TimeoutError):
+        except (TimeoutError, urllib.error.URLError) as e:
+            if more and end - time.monotonic() > 1:
+                print("Gemini error", model, "no answer", file=sys.stderr)
+                codes.append(503)
+                continue
+            if isinstance(e, TimeoutError) or isinstance(e.reason, TimeoutError):
                 raise late
             print("Gemini unreachable:", e.reason, file=sys.stderr)
             raise Problem(502, "The AI service could not be reached.")
         try:
-            return json.loads(extract_text(json.loads(reply)))
+            answer = json.loads(extract_text(json.loads(reply)))
+            # The page then asks again and lets the answers vote.
+            return {**answer, "small": True} if again and "lite" in model else answer
         except ValueError:
             raise Problem(502, "The AI gave an answer that could not be read. Try again.")
     raise Problem(502, why_not(codes))
@@ -139,14 +162,19 @@ def why_not(codes):
 
 
 def parts_of(b):
-    """What the app sends along: the plan as text, and pictures each with a caption."""
+    """What the app sends along: the plan as text, pictures each with a caption, and the sound of a video."""
     text, pictures = b.get("text"), b.get("pictures") or []
     good = isinstance(text, str) and len(text) <= 120_000 and isinstance(pictures, list) and len(pictures) <= 40
     for p in pictures if good else []:
         good = good and isinstance(p, dict) and isinstance(p.get("data"), str) and is_picture(p.get("mimeType")) and isinstance(p.get("caption"), str) and len(p["caption"]) <= 200
+    sound = b.get("audio")
+    if sound:
+        good = good and isinstance(sound, dict) and isinstance(sound.get("data"), str) and sound.get("mimeType") == "audio/wav"
     if not good:
         raise Problem(400, "Bad request.")
     parts = [{"type": "text", "text": text}]
+    if sound:
+        parts.append({"type": "audio", "data": sound["data"], "mime_type": "audio/wav"})
     for p in pictures:
         parts += [{"type": "text", "text": p["caption"]}, {"type": "image", "data": p["data"], "mime_type": p["mimeType"]}]
     return parts
@@ -273,16 +301,16 @@ class Handler(BaseHTTPRequestHandler):
             if not allowed(ip, "scan"):
                 raise Problem(429, "Too many AI requests this hour.")
             return self.send_json(200, getattr(video_engine, engine[1])(data))
-        if path in ("/api/ai/fix", "/api/ai/chat", "/api/ai/photos", "/api/ai/layout", "/api/ai/rooms", "/api/ai/step", "/api/ai/scan"):
+        if path in ("/api/ai/fix", "/api/ai/chat", "/api/ai/photos", "/api/ai/layout", "/api/ai/rooms", "/api/ai/step", "/api/ai/scan", "/api/ai/listen", "/api/ai/look"):
             task, data = path[8:], self.body()
             if not os.environ.get("GEMINI_API_KEY"):
                 raise Problem(503, "AI is not set up on this server.")
-            if not memory.settings["autoFix"] and (task in ("fix", "photos", "layout") or data.get("pictures")):
+            if not memory.settings["autoFix"] and (task in ("fix", "photos", "layout") or data.get("audio") or data.get("pictures")):
                 raise Problem(403, OFF)
             parts = parts_of(data)
             if not allowed(ip, task):
                 raise Problem(429, "Too many AI requests this hour.")
-            return self.send_json(200, ask(task, parts))
+            return self.send_json(200, ask(task, parts, data["vote"] if data.get("vote") in (1, 2) else 0))
         if path != "/api/read-plan":
             raise Problem(404, "Not found")
         if not os.environ.get("GEMINI_API_KEY"):

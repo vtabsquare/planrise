@@ -14,8 +14,8 @@ import { createVideoEngine } from './video-engine/service.js';
 const videoReady=await decoderAvailable();
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
-const MAX_BODY = 6 * 1024 * 1024;
-const PER_HOUR = { read: 20, fix: 30, chat: 60, photos: 30, layout: 30, rooms: 60, step: 120, scan: 20, video: 8 };
+const MAX_BODY = 16 * 1024 * 1024; // the sound of a ten minute video
+const PER_HOUR = { read: 20, fix: 30, chat: 60, photos: 30, layout: 30, rooms: 60, step: 120, scan: 20, video: 8, listen: 20, look: 40 };
 const OPEN = new Set(['/login.html', '/style.css', '/spacewalk-ui.css', '/js/login.js', '/js/theme.js', '/img/login.jpg', '/img/vtab-crest.png', '/img/logo.svg']); // all a visitor sees before signing in
 const DATA = process.env.DATA_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), 'data');
 await bringBack(DATA, ['users.json', 'memory.json']);
@@ -38,20 +38,26 @@ export function extractText(reply) {
   return steps
     .filter((s) => !s.type || s.type === 'model_output' || s.type === 'text')
     .flatMap((s) => s.content ?? [s])
+    .filter((c) => !c?.type || c.type === 'text')
     .map((c) => c?.text ?? '').join('');
 }
 
-const PICTURE = /^image\/(png|jpeg|webp)$/;
+const PICTURE = /^image\/(png|jpeg|webp)$/, SOUND = /^audio\/wav$/;
 // How hard the AI thinks before it answers. Its own default is high, which can take minutes.
 const THINKING = ['low', 'medium', 'high'].includes(process.env.GEMINI_THINKING) ? process.env.GEMINI_THINKING : 'low';
-const SECONDS = Number(process.env.GEMINI_SECONDS) || 90;
+const SECONDS = Number(process.env.GEMINI_SECONDS) || 90, EACH = 60;
 // Free models are often busy or used up for the day; then the next one is asked.
 const MODELS = [...new Set([process.env.GEMINI_MODEL || 'gemini-helium', ...(process.env.GEMINI_BACKUP ?? 'gemini-3.8-flash,gemini-3.5-flash-lite').split(',').map((m) => m.trim()).filter(Boolean)])];
-async function ask({ prompt, schema, thinking, again }, parts) {
-  const signal = AbortSignal.timeout(SECONDS * 1000), late = () => Object.assign(new Error(`The AI did not answer within ${SECONDS} seconds.`), { status: 504 }), codes = [], busy = new Set();
-  // Where it matters most, a model that was only busy is asked a second time.
-  for (const [turn, model] of [...MODELS, ...(again ? MODELS : [])].entries()) {
-    if (turn >= MODELS.length) { if (!busy.has(model)) continue; await new Promise((done) => setTimeout(done, 1500)); if (signal.aborted) throw late(); }
+// A task can name more models. Each of them has its own free limit, and none of them may use up the time of the others.
+async function ask({ prompt, schema, thinking, again, models: more, last = [], seed }, parts, vote = 0) {
+  const seconds = more ? Math.max(SECONDS, 170) : SECONDS, models = more ? [...new Set([...MODELS.slice(0, -1), ...more, ...MODELS.slice(-1)])] : MODELS, signal = AbortSignal.timeout(seconds * 1000), late = () => Object.assign(new Error(`The AI did not answer within ${seconds} seconds.`), { status: 504 }), codes = [], busy = new Set();
+  // Where it matters most, a model that was only busy is asked a second time. The weakest models (`last`) come after that.
+  const good = models.filter((m) => !last.includes(m)), order = [good, again ? good : [], last, again ? last : []].flatMap((l, i) => l.map((m) => [m, i % 2 === 1]));
+  // With the same seed, the same model gives the same answer to the same video. Other votes get another seed.
+  let fixed = seed === undefined ? {} : { seed: seed + vote };
+  for (let i = 0; i < order.length; i++) {
+    const [model, second] = order[i];
+    if (second) { if (!busy.has(model)) continue; await new Promise((done) => setTimeout(done, 1500)); if (signal.aborted) throw late(); }
     let res, text;
     try {
       res = await fetch(process.env.GEMINI_URL || 'https://generativelanguage.googleapis.com/v1beta/interactions', {
@@ -61,14 +67,15 @@ async function ask({ prompt, schema, thinking, again }, parts) {
           model,
           store: false, // the API keeps requests by default
           input: [{ type: 'text', text: prompt }, ...parts],
-          generation_config: { thinking_level: process.env.GEMINI_THINKING ? THINKING : thinking ?? THINKING },
+          generation_config: { thinking_level: process.env.GEMINI_THINKING ? THINKING : thinking ?? THINKING, ...fixed },
           response_format: { type: 'text', mime_type: 'application/json', schema },
         }),
-        signal,
+        signal: more ? AbortSignal.any([signal, AbortSignal.timeout(EACH * 1000)]) : signal,
       });
       text = await res.text();
-    } catch (e) { throw signal.aborted ? late() : Object.assign(new Error('The AI service could not be reached.'), { status: 502 }); }
+    } catch (e) { if (more && !signal.aborted) { console.error('Gemini error', model, 'no answer'); codes.push(503); continue; } throw signal.aborted ? late() : Object.assign(new Error('The AI service could not be reached.'), { status: 502 }); }
     if (res.ok) try { const answer=JSON.parse(extractText(JSON.parse(text))); return again && /lite/.test(model) ? { ...answer, small: true } : answer; } catch { throw Object.assign(new Error('The AI gave an answer that could not be read. Try again.'), { status: 502 }); }
+    if (res.status === 400 && 'seed' in fixed && /seed/i.test(text)) { fixed = {}; i--; continue; } // a model that does not know it
     console.error('Gemini error', model, res.status); codes.push(res.status); if (res.status === 503) busy.add(model);
     if (![404, 429, 500, 502, 503, 504].includes(res.status)) break;
   }
@@ -81,10 +88,11 @@ function whyNot(codes) {
 }
 
 const hits = new Map();
-// What the app sends along: the plan as text, and pictures each with a caption.
+// What the app sends along: the plan as text, pictures each with a caption, and the sound of a video.
 function partsOf(b) {
   const pictures = b.pictures ?? []; if (typeof b.text !== 'string' || b.text.length > 120_000 || !Array.isArray(pictures) || pictures.length > 40 || pictures.some((p) => typeof p?.data !== 'string' || !PICTURE.test(p.mimeType) || typeof p.caption !== 'string' || p.caption.length > 200)) throw Object.assign(new Error('Bad request.'), { status: 400 });
-  return [{ type: 'text', text: b.text }, ...pictures.flatMap((p) => [{ type: 'text', text: p.caption }, { type: 'image', data: p.data, mime_type: p.mimeType }])];
+  if (b.audio && (typeof b.audio.data !== 'string' || !SOUND.test(b.audio.mimeType))) throw Object.assign(new Error('Bad request.'), { status: 400 });
+  return [{ type: 'text', text: b.text }, ...(b.audio ? [{ type: 'audio', data: b.audio.data, mime_type: b.audio.mimeType }] : []), ...pictures.flatMap((p) => [{ type: 'text', text: p.caption }, { type: 'image', data: p.data, mime_type: p.mimeType }])];
 }
 function allowed(ip, task = 'read') {
   ip = `${task} ${ip}`;
@@ -163,12 +171,12 @@ export const server = http.createServer(async (req, res) => {
       const data=await decodeUpload(req,res,{format:url.searchParams.get('format')||'auto',time:Number(url.searchParams.get('time')||0)});
       return json(200,data);
     }
-    if (post && ['ai/fix', 'ai/chat', 'ai/photos', 'ai/layout', 'ai/rooms', 'ai/step', 'ai/scan'].includes(api)) {
+    if (post && ['ai/fix', 'ai/chat', 'ai/photos', 'ai/layout', 'ai/rooms', 'ai/step', 'ai/scan', 'ai/listen', 'ai/look'].includes(api)) {
       const task = api.slice(3), b = await body(req);
       if (!process.env.GEMINI_API_KEY) return json(503, { error: 'AI is not set up on this server.' });
-      if (!memory.settings.autoFix && (task === 'fix' || task === 'photos' || task === 'layout' || b.pictures?.length)) return json(403, { error: 'An administrator has turned off sending plans to the AI.' });
+      if (!memory.settings.autoFix && (task === 'fix' || task === 'photos' || task === 'layout' || b.audio || b.pictures?.length)) return json(403, { error: 'An administrator has turned off sending plans to the AI.' });
       const parts = partsOf(b); if (!allowed(ip, task)) return json(429, { error: 'Too many AI requests this hour.' });
-      return json(200, await ask(TASKS[task], parts));
+      return json(200, await ask(TASKS[task], parts, [1, 2].includes(b.vote) ? b.vote : 0));
     }
     if (url.pathname === '/api/read-plan') {
       if (req.method !== 'POST') return json(405, { error: 'Use POST.' });

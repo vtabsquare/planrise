@@ -57,7 +57,7 @@ test('the words of the owner count more than a photo', () => {
 test('answers of the AI that make no sense break nothing', () => {
   for (const raw of [null, {}, { rooms: 'x', views: 3 }, { rooms: [{ id: 'a', type: 'castle' }], views: [{ photo: 'p1', room: 'a' }] }]) assert.equal(fromPhotos(start('h1'), raw).understood, false);
   const odd = { rooms: [{ id: 'a', name: 'Bed', type: 'bedroom', floor: 9, width: -3, depth: 900 }, { id: 'b', name: 'Bed', type: 'bedroom', floor: 9 }], views: [{ photo: 'p1', room: 'a', walls: [{ what: 'door', wall: 'up', leads: 'b' }, { what: 'door', wall: 'left', leads: 'a' }, { what: 'door', wall: 'left', leads: 'zz' }, null] }], entrance: 'q' };
-  const s = fromPhotos(start('h1'), odd).state; assert.equal(question(s).ask, 'room', 'nobody comes in through a bedroom'); say(s, 'living room 16 x 14 feet, no windows'); assert.equal(typeof sceneText(s), 'string'); assert.ok(inWalkOrder(readScene(odd), 0).every((r) => r.lost));
+  const plain = { ...start('h1'), photos: start('h1').photos.map((p, i) => ({ ...p, name: `IMG_${i}.jpg` })) }, s = fromPhotos(plain, odd).state; assert.equal(question(s).ask, 'room', 'nobody comes in through a bedroom'); say(s, 'living room 16 x 14 feet, no windows'); assert.equal(typeof sceneText(s), 'string'); assert.ok(inWalkOrder(readScene(odd), 0).every((r) => r.lost));
 });
 
 // A real home, photographed with a phone and described in spoken words.
@@ -136,4 +136,20 @@ test('a hall beside the living room is a hallway', () => {
   const first = say(say(startSteps(), 'living room 10 x 16 feet'), 'no windows'); for (const t of ['small hall straight ahead from the living room 6 x 9', 'hall straight ahead from the living room 6 x 9']) { const s = settled(say(first, t)); assert.equal(s.draft.rooms[1].type, 'hallway', t); assert.equal(s.draft.rooms.length, 2); }
   assert.equal(say(startSteps(), 'hall 14 x 18 feet').draft.rooms[0]?.type ?? 'living', 'living', 'the first room called hall is the living room');
   assert.equal(settled(answer(first, { text: 'x', facts: [{ do: 'add_room', room: 'hall', type: 'living', beside: 'living room', side: 'ahead', width: 2, depth: 3 }] }).state).draft.rooms[1].type, 'hallway');
+});
+
+test('a photo with a room in its name is never lost, also with a slip of the finger', () => {
+  assert.deepEqual(['Ground floor ktiched 10 × 8 ft.png', 'kithcen 10x8 ft.jpg', 'Bed rom 10x12.jpg', 'ground living hall 16x17.png'].map((n) => fromName(n).name), ['Kitchen', 'Kitchen', 'Bed room', 'Living hall']); assert.deepEqual(fromName('Ground floor ktiched 10 × 8 ft.png').size.map((v) => Math.round(v / 0.3048)), [10, 8]);
+  let s = say(startSteps(), 'living room 16 x 16 feet, no windows'); s = say(s, 'attached bathroom on the left of the living room, 6 x 8 feet'); assert.equal(s.cur.name, 'Attached bathroom');
+  const photos = ['living room 16x16 ft.png', 'Ground floor ktiched 10 × 8 ft.png', 'download.jpg'].map((name, i) => ({ id: `p${i + 1}`, name })), R = (id, name, type) => ({ id, name, type, floor: 0 }), V = (photo, room) => ({ photo, room, facing: 'wall', turned: 'first', walls: [] }), a = R('a', 'Living room', 'living');
+  for (const [rooms, views] of [[[a, R('k', 'Kitchen', 'kitchen')], [V('p1', 'a'), V('p2', 'k'), V('p3', 'k')]], [[a], [V('p1', 'a')]], [[a], [V('p1', 'a'), V('p2', 'a')]], [[a, R('d', 'Dining', 'dining')], [V('p1', 'a'), V('p2', 'd')]]]) {
+    const r = fromPhotos({ ...s, photos }, { rooms, views, entrance: 'a' }, ['p2', 'p3']); assert.ok(r.state.seen.rooms.some((v) => v.name === 'Kitchen' && v.photos.includes('p2'))); assert.match(r.say, /kitchen/, 'the owner is told that the kitchen was seen');
+  }
+});
+
+test('a parking in front of the house is where the walk begins, and its door leads into the hall', () => {
+  const D = (what, wall, leads = '') => ({ what, wall, spot: 'middle', count: 1, leads, sure: true, why: 'seen' }), raw = { rooms: [{ id: 'R1', name: 'Car parking', type: 'garage', floor: 0 }, { id: 'R2', name: 'Living hall', type: 'living', floor: 0 }], entrance: 'R2', views: [{ photo: 'p1', room: 'R1', facing: 'wall', turned: 'first', walls: [D('front_door', 'ahead', 'R2')] }, { photo: 'p2', room: 'R2', facing: 'wall', turned: 'first', walls: [D('window', 'right'), D('front_door', 'behind', 'R1')] }] };
+  const photos = ['car parking 15x14.png', 'ground living hall 16x17.png'].map((name, i) => ({ id: `p${i + 1}`, name })), side = (s) => { for (let i = 0; i < 4 && !named(s, 'Living hall'); i++) s = say(s, { pick: [question(s).options[0].v] }); return named(s, 'Living hall'); };
+  const both = fromPhotos({ ...startSteps(), photos }, raw).state; assert.equal(both.draft.rooms[0].name, 'Car parking'); const hall = side(both); assert.equal(hall.side, 'up'); assert.deepEqual([hall.w, hall.h].map((v) => Math.round(v / 0.03048) / 10), [16, 17], 'the size in the file name stays, also in the middle of a wall that is a foot shorter');
+  const late = fromPhotos({ ...say(startSteps(), 'car parking 15x14 feet'), photos }, raw).state; assert.equal(side(late).side, 'up', 'also when the parking was drawn before');
 });

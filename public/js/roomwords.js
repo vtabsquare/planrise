@@ -2,13 +2,29 @@
 const TYPES = [
   ['stairs', /\b(?:stair ?case|stair ?way|(?:flight of )?stairs)\b/],
   ['hallway', /\b(?:entrance hall|hall ?way|corridor|passage|foyer|lobby|landing)\b/], ['open', /\b(?:open plan(?: room)?|living[ ,/&-]+(?:and )?dining(?:[ ,/&-]+(?:and )?kitchen)?|living and kitchen)\b/], ['kitchen', /\b(?:kitchen ?[-&\/+] ?(?:dining|diner)(?: (?:area|space|room))?|eat-in kitchen)\b/],
-  ['living', /\b(?:living(?: ?room)?|lounge|sitting room|drawing room|family room|tv room|main hall|hall(?! (?:bath|toilet|wash ?room|closet)))\b/], ['bathroom', /\b(?:(?:attached |common |guest |master |family |hall |hallway |en-?suite )?(?:bath ?rooms?|baths?|toilets?|wash ?rooms?|rest ?rooms?|shower rooms?|powder rooms?|wc|ensuite|en-suite))\b/],
+  ['living', /\b(?:living(?: ?(?:room|hall))?|lounge|sitting (?:room|hall)|drawing (?:room|hall)|family (?:room|hall)|tv (?:room|hall)|main hall|hall(?! (?:bath|toilet|wash ?room|closet)))\b/], ['bathroom', /\b(?:(?:attached |common |guest |master |family |hall |hallway |en-?suite )?(?:bath ?rooms?|baths?|toilets?|wash ?rooms?|rest ?rooms?|shower rooms?|powder rooms?|wc|ensuite|en-suite))\b/],
   ['bedroom', /\b(?:(?:master |primary |principal |main |guest |kids'? |kid's |children'?s |child's |parents'? |small |big |second |first |third )*bed ?rooms?)\b/], ['kitchen', /\bkitchen(?:ette)?s?\b/], ['dining', /\b(?:dining(?: ?room| ?area| ?hall)?|breakfast room)\b/],
   ['office', /\b(?:study(?: ?room)?|home office|office)\b/], ['storage', /\b(?:store ?rooms?|store|storage(?: room)?|walk-?in (?:closet|wardrobe)|closets?|wardrobe|dressing room|pantry|utility(?: room| area)?|laundry(?: room)?)\b/], ['garage', /\b(?:garage|car ?port|car parking|parking)\b/],
   ['outdoor', /\b(?:balcon(?:y|ies)|patio|terrace|verandah?|sit-?out|deck|porch|courtyard)\b/], ['other', /\b(?:pooja(?: ?room)?|puja(?: ?room)?|prayer room|play ?room|gym|game room|music room|library)\b/],
 ];
 const COUNT = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, both: 2 };
 export const clean = (t) => String(t).toLowerCase().replace(/[’`]/g, "'").replace(/[“”″]/g, '"').replace(/′/g, "'").replace(/\s+/g, ' ').trim();
+// Slips of the finger in the words for rooms: "ktiched", "bed rom", "call parking". Real words that only look alike stay.
+const SPELL = 'kitchen bedroom bathroom washroom living dining parking garage balcony hallway corridor passage veranda verandah terrace toilet laundry utility staircase'.split(' ');
+const REAL = new Set('lining liking lifting giving diving dinning packing parting perking paring garbage halfway kitten message package passing bedrooms'.split(' '));
+const slips = (a, b) => { // letters that are wrong, missing, too many or swapped with the next one
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]); for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) { d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1); }
+  return d[a.length][b.length];
+};
+// `own`: names that the owner gave; their words are never touched.
+export function spell(text, own = []) {
+  const keep = new Set(own.flatMap((n) => clean(n).split(/[^a-z]+/)));
+  return String(text).replace(/[a-z]{5,}/gi, (word) => {
+    const w = word.toLowerCase(), one = w.replace(/s$/, ''); if (keep.has(w) || REAL.has(w) || SPELL.includes(w) || SPELL.includes(one)) return word;
+    const hit = SPELL.map((t) => [slips(w, t), t]).filter(([n, t]) => t[0] === w[0] && n <= (t.length > 6 && w.length > 5 ? 2 : 1)).sort((p, q) => p[0] - q[0]); if (!hit.length || hit[1]?.[0] === hit[0][0]) return word; return /^[A-Z]/.test(word) ? title(hit[0][1]) : hit[0][1];
+  }).replace(/\b(bed|bath|living|dining|wash)[ -](?:rom|rom|rooom|romm|roon|rm)\b/gi, '$1 room').replace(/\b(?:call|cal|care|cra|caar|kar) (?=parking\b)/gi, 'car ');
+}
 const title = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
 // Rooms named in a text: [{ type, name, from, to, count, id? }]. Rooms that exist already come with their id.

@@ -88,6 +88,13 @@ test('files and AI', async (t) => {
   assert.equal(sent.store, false); assert.deepEqual(sent.input.map((q) => q.type), ['text', 'text', 'text', 'image']); assert.ok(sent.response_format.schema.properties.changes);
   assert.equal((await boss('/api/ai/fix', { text: 'plan', pictures: [{ ...picture, mimeType: 'text/html' }] })).status, 400);
   model = '{"photos":[]}'; assert.deepEqual((await boss('/api/ai/photos', { text: 'photos', pictures: [picture] })).json, { photos: [] }); model = '{"rooms":[]}'; assert.deepEqual((await boss('/api/ai/layout', { text: 'photos', pictures: Array(20).fill(picture) })).json, { rooms: [] }); model = '{"facts":[]}'; assert.deepEqual((await boss('/api/ai/rooms', { text: 'the kitchen is on the left' })).json, { facts: [] });
+  // A video: its sound is written down, its pictures are looked at.
+  const audio = { data: 'AAAA', mimeType: 'audio/wav' }; model = '{"rooms":[],"mentions":[],"lines":[]}'; assert.equal((await boss('/api/ai/listen', { text: 'sound', audio })).status, 200); assert.ok(sent.input.some((q) => q.type === 'audio' && q.mime_type === 'audio/wav')); assert.ok(sent.response_format.schema.properties.lines); assert.equal(sent.store, false);
+  // Every model has its own daily limit: a video goes on to the next one, also when one gives no answer at all.
+  { const was = globalThis.fetch, asked = []; globalThis.fetch = async (_u, o) => { asked.push(JSON.parse(o.body).model); if (asked.length < 3) return new Response('{}', { status: 429 }); if (asked.length === 3) throw new DOMException('late', 'TimeoutError'); return Response.json({ output_text: model }); };
+    assert.equal((await boss('/api/ai/listen', { text: 'sound', audio })).status, 200); assert.equal(asked.length, 4); assert.equal(new Set(asked).size, 4); globalThis.fetch = was; }
+  assert.equal((await boss('/api/ai/listen', { text: 'sound', audio: { ...audio, mimeType: 'text/html' } })).status, 400); assert.equal((await boss('/api/ai/listen', { text: 'sound', audio: { data: 5, mimeType: 'audio/wav' } })).status, 400);
+  assert.equal((await boss('/api/ai/look', { text: 'pictures', pictures: [picture] })).status, 200); assert.ok(sent.response_format.schema.properties.log);
   model = 'not json'; assert.equal((await boss('/api/ai/chat', { text: 'hi' })).status, 502);
   model = '{"reply":"ok"}'; assert.equal((await boss('/api/ai/chat', { text: 'hi' })).json.reply, 'ok');
 
@@ -99,6 +106,7 @@ test('files and AI', async (t) => {
   await member('/api/memory/used', { ids: [id] }); let list = (await member('/api/memory')).json.entries; assert.equal(list[0].value, 'bed'); assert.equal(list[0].uses, 1); assert.ok(!('by' in list[0]), 'members do not see who taught it');
   assert.equal((await member('/api/memory/remove', { id })).status, 403); assert.equal((await member('/api/settings', { autoFix: false })).status, 403);
   assert.deepEqual((await boss('/api/settings', { autoFix: false, learn: false })).json, { autoFix: false, learn: false });
+  assert.equal((await member('/api/ai/listen', { text: 'sound', audio })).status, 403); assert.equal((await member('/api/ai/look', { text: 'pictures', pictures: [picture] })).status, 403);
   assert.equal((await member('/api/ai/photos', { text: 'photos', pictures: [picture] })).status, 403); assert.equal((await member('/api/ai/layout', { text: 'photos', pictures: [picture] })).status, 403); assert.equal((await member('/api/ai/fix', { text: 'plan', pictures: [picture] })).status, 403); assert.equal((await member('/api/ai/chat', { text: 'x', pictures: [picture] })).status, 403); assert.equal((await member('/api/ai/chat', { text: 'x' })).status, 200);
   assert.equal((await post({ image: 'AAAA', mimeType: 'image/png' })).status, 403); assert.equal((await member('/api/memory', entry)).status, 403);
   assert.equal((await boss('/api/memory/remove', { id })).status, 200); assert.equal((await boss('/api/memory')).json.entries.length, 0);

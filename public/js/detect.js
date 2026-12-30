@@ -29,11 +29,13 @@ export function detectPlan(image) {
     if (o.type === 'door' && m > 1.5) o.type = beside(result, o) ? 'sliding' : 'opening';
     else if (o.type === 'sliding' && m < 1.2) o.type = 'door';
   }
-  // Wide glass that opens onto a porch or veranda is a sliding door.
+  // Wide glass that opens onto a porch or veranda is a sliding door. If no other door leads there and it is not very wide, it is the front door with
+  // glass beside it.
   const door = median(result.openings.filter((o) => o.type === 'door').map((o) => o.width));
+  const entry = result.openings.some((o) => o.type === 'door' && beside(result, o));
   for (const o of result.openings) {
     if (o.type !== 'window' || !door || o.width < door * 1.6) continue;
-    if (beside(result, o)) o.type = 'sliding';
+    if (beside(result, o)) o.type = entry || o.width > door * 2.6 ? 'sliding' : 'door';
   }
   return result;
 }
@@ -518,7 +520,7 @@ function readSolid(N, F, marks, W, H, colour, sure = false) {
       while (p < T * 5 && solid(Math.ceil(s.a2) + p, b)) p++; while (q < T * 5 && solid(Math.floor(s.a1) - 1 - q, b)) q++;
       if (p > T * 1.6) s.a2 += p; if (q > T * 1.6) s.a1 -= q; // less than that is just the corner
     }
-    return { segs, pix: pix(thick), tone: pix(F), shade: pix(N) };
+    return { segs, pix: pix(thick), raw: pix(marks), tone: pix(F), shade: pix(N) };
   });
   // Shelves, rails and appliances are often hatched, which makes them paler than the walls.
   const tones = sets.flatMap((s) => s.segs).filter((s) => s.a2 - s.a1 > T * 2).sort((p, q) => p.tone - q.tone), sum = tones.reduce((m, q) => m + q.a2 - q.a1, 0);
@@ -699,7 +701,8 @@ function findMiddleDoor({ tone }, a1, a2, b, t, T) {
 }
 
 // Double doors: a quarter circle from each side of the gap, meeting in the middle. The doors may stand a little in front of the wall.
-function findDouble({ tone }, a1, a2, b, T) {
+// `lined`: a line runs across the gap, as in a window. Then both door leaves must be drawn too, with clear floor under the arcs: a bed is no door.
+function findDouble({ tone }, a1, a2, b, T, lined = false) {
   const dark = (a, q) => { a = Math.round(a); q = Math.round(q); let m = 1; for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) m = Math.min(m, tone(a + i, q + j)); return m < 0.88; };
   for (const side of [-1, 1]) for (let shift = -T * 2; shift <= T * 2; shift += 2) for (let in1 = 0; in1 <= T; in1 += 2) for (let in2 = 0; in2 <= T; in2 += 2) {
     const r = (a2 - a1 - in1 - in2) / 2; let hit = 0, stray = 0;
@@ -708,7 +711,10 @@ function findDouble({ tone }, a1, a2, b, T) {
       if (dark(h + dir * r * c, b + shift + side * r * s)) hit++;
       if (dark(h + dir * r * 0.82 * c, b + shift + side * r * 0.82 * s)) stray++;
     }
-    if (hit >= 21 && stray <= 6) return { side };
+    if (hit < 21 || stray > (lined ? 3 : 6)) continue; if (!lined) return { side };
+    const leaf = (h) => { let n = 0; for (let i = 2; i < 12; i++) if (dark(h, b + shift + (side * r * i) / 12)) n++; return n; }; let mess = 0;
+    for (const [h, dir] of [[a1 + in1, 1], [a2 - in2, -1]]) for (let i = 0; i < 8; i++) { const g = ((20 + i * 7) * Math.PI) / 180; if (dark(h + dir * r * 0.6 * Math.cos(g), b + shift + side * r * 0.6 * Math.sin(g))) mess++; }
+    if (mess <= 2 && leaf(a1 + in1) >= 8 && leaf(a2 - in2) >= 8) return { side };
   }
   return null;
 }
@@ -731,7 +737,24 @@ function findSwing({ tone }, a1, a2, b, t, least) {
   return null;
 }
 
-function joinCollinear({ segs, pix, tone }, { size, T, solid, stub: stubLength }) {
+// Wall between two pieces that was not taken for wall, since a dark counter touches it or since it stands alone between two
+// windows like a letter: it fills the whole thickness of
+// the wall there and has one clear face.
+function hiddenWall({ raw: pix }, a1, a2, middle, t, T) {
+ for (const shift of [0, -2, 2, -4, 4]) {
+  const b = middle + shift;
+  const lo = Math.round(b - t * 0.4), hi = Math.round(b + t * 0.4), out = []; let from = null;
+  const full = (a) => { for (let q = lo; q <= hi; q++) if (!pix(a, q)) return false; return true; }, clear = (p, r, q) => { let n = 0; for (let a = p; a < r; a++) if (!pix(a, q)) n++; return n >= (r - p) * 0.85; };
+  for (let a = Math.ceil(a1); a <= Math.floor(a2); a++) {
+    if (a < Math.floor(a2) && full(a)) { from ??= a; continue; } if (from === null) continue;
+    if (a - from > T * 0.8 && [Math.round(b - t / 2 - T * 0.3), Math.round(b + t / 2 + T * 0.3)].some((q) => clear(from, a, q))) out.push({ a1: from, a2: a, t, own: a - from }); from = null;
+  }
+  if (out.length) return out;
+ }
+ return [];
+}
+
+function joinCollinear({ segs, pix, tone, raw }, { size, T, solid, stub: stubLength }) {
   const groups = [];
   for (const s of [...segs].sort((p, q) => p.b - q.b)) {
     const g = groups.at(-1);
@@ -751,6 +774,7 @@ function joinCollinear({ segs, pix, tone }, { size, T, solid, stub: stubLength }
         const l1 = p.a2 - p.a1, l2 = s.a2 - s.a1; p.t = (p.t * l1 + s.t * l2) / (l1 + l2); p.a2 = Math.max(p.a2, s.a2); p.own += (s.own ?? l2) + Math.max(0, s.a1 - p.a2);
       } else pieces.push({ a1: s.a1, a2: s.a2, t: s.t, own: s.own ?? s.a2 - s.a1 });
     }
+    if (solid) for (let i = pieces.length - 1; i > 0; i--) if (pieces[i].a1 - pieces[i - 1].a2 > T * 2) pieces.splice(i, 0, ...hiddenWall({ raw }, pieces[i - 1].a2, pieces[i].a1, g.b, Math.min(pieces[i - 1].t, pieces[i].t), T));
     let cur = null;
     for (const s of pieces) {
       const run = s.own, stub = solid && run <= stubLength;
@@ -888,7 +912,7 @@ function finish(lines, sets, { T, solid, size }) {
     const m = (o.a1 + o.a2) / 2, d = w.t / 2 + T;
     o.outer = w.axis ? outside(w.b - d, m) !== outside(w.b + d, m) : outside(m, w.b - d) !== outside(m, w.b + d);
     // A front door may share its gap with a side window.
-    const pair = o.kind === 'empty' && o.a2 - o.a1 > T * 5 && findDouble(sets[w.axis], o.a1, o.a2, w.b, T);
+    const pair = (o.kind === 'empty' || (o.outer && o.kind === 'line')) && o.a2 - o.a1 > T * 5 && findDouble(sets[w.axis], o.a1, o.a2, w.b, T, o.kind === 'line');
     o.swing = pair ? Object.assign([o.a1, o.a2], { hinge: 0, side: pair.side }) : findSwing(sets[w.axis], o.a1, o.a2, w.b, w.t, o.outer ? 0.5 : 0.84);
     if (!o.swing && o.outer && o.a2 - o.a1 > T * 5) o.swing = findMiddleDoor(sets[w.axis], o.a1, o.a2, w.b, w.t, T);
     if (o.swing && o.swing[1] - o.swing[0] < (o.a2 - o.a1) * 0.8) {

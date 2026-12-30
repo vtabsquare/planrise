@@ -56,8 +56,10 @@ export function choices(list) { const out = []; for (const w of list) if (w.lie 
 const LINE = 0.27; export const nominal = (r) => (r.nom && Math.abs(r.nom[0] - r.w) < 0.3 && Math.abs(r.nom[1] - r.h) < 0.3 ? r.nom : [r.w, r.h]);
 export function put(d, r, way) {
   r.nom = nominal(r).map((v) => r3(v)); if (Math.abs(way.w - r.w) > 0.3 || Math.abs(way.h - r.h) > 0.3) delete r.nom; r.w = way.w; r.h = way.h; r.along = way.along; let R = laid(d); if (!r.steps) {
-    const low = r.type === 'outdoor' ? null : outline(d, R), rest = Object.entries(R).filter(([id]) => id !== r.id).map(([, q]) => q), lines = low ? [...rest, low] : rest, step = r.side === 'down' ? null : doorstep(d, R), q = { ...R[r.id] };
-    for (const side of SIDES) { if (side === BACK[r.side]) continue; const [o, l] = flat(side) ? ['y', 'h'] : ['x', 'w'], far = side === 'down' || side === 'right', now = far ? q[o] + q[l] : q[o], to = lines.flatMap((v) => [v[o], v[o] + v[l]]).filter((v) => Math.abs(v - now) < LINE).sort((x, y) => Math.abs(x - now) - Math.abs(y - now))[0]; if (to === undefined || Math.abs(to - now) < 0.005) continue; const g = { ...q }; if (far) g[l] += to - now; else { g[o] = to; g[l] += now - to; } if (g[l] < 0.8 || rest.some((v) => hits(g, v)) || (step && hits(g, step))) continue; Object.assign(q, g); }
+    const low = r.type === 'outdoor' ? null : outline(d, R), rest = Object.entries(R).filter(([id]) => id !== r.id).map(([, q]) => q), lines = low ? [...rest, low] : rest, step = r.side === 'down' ? null : doorstep(d, R), q = { ...R[r.id] }, was = { ...q };
+    for (const side of SIDES) { if (side === BACK[r.side]) continue; const [o, l] = flat(side) ? ['y', 'h'] : ['x', 'w'], far = side === 'down' || side === 'right', now = far ? q[o] + q[l] : q[o], to = lines.flatMap((v) => [v[o], v[o] + v[l]]).filter((v) => Math.abs(v - now) < LINE).sort((x, y) => Math.abs(x - now) - Math.abs(y - now))[0]; if (to === undefined || Math.abs(to - now) < 0.005) continue; const g = { ...q }; if (far) g[l] += to - now; else { g[o] = to; g[l] += now - to; }
+      // Lined up at both ends, a room in the middle of a wall would lose a whole foot: then one end is lined up and the room keeps its size.
+      if (Math.abs(g[l] - was[l]) > LINE) { Object.assign(g, q); if (!far) g[o] += q[l] - was[l]; g[l] = was[l]; } if (g[l] < 0.8 || rest.some((v) => hits(g, v)) || (step && hits(g, step))) continue; Object.assign(q, g); }
     const A = R[r.from], { p } = axes(r.side); r.w = r3(q.w - T); r.h = r3(q.h - T); r.along = r3(q[p] - A[p]); R = laid(d);
   } freeFront(d, R); return R;
 }

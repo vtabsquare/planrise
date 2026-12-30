@@ -16,7 +16,7 @@ const nextFrame = () => new Promise(resolve=>requestAnimationFrame(resolve));
 
 // The video engine: loaded only when the server has it switched on (VIDEO_ENGINE=on). Without it nothing below changes.
 let loadedEngine;
-const loadEngine=()=>loadedEngine??=Promise.all(['keyframes','pose','geometry','segmenter','transcribe','fusion','scorer','contactSheet','client'].map(n=>import('./video-engine/'+n+'.js'))).then(l=>Object.assign({},...l)).catch(e=>{loadedEngine=null;throw e;});
+const loadEngine=()=>loadedEngine??=Promise.all(['keyframes','pose','geometry','segmenter','transcribe','fusion','scorer','contactSheet','client','clarify'].map(n=>import('./video-engine/'+n+'.js'))).then(l=>Object.assign({},...l)).catch(e=>{loadedEngine=null;throw e;});
 
 export function createCapture(apply, capabilities=()=>({})) {
   const d=document.createElement('dialog');
@@ -51,7 +51,8 @@ export function createCapture(apply, capabilities=()=>({})) {
     if (url) URL.revokeObjectURL(url);
     url=null; zero=null; orientation=null;
   }
-  function close() { stop(); file=null; sourceTime=0; lastLayoutAttempt=null; releaseMovie(); d.close(); d.replaceChildren(); }
+  let clarifyQueue=[],clarifyMod=null,clarifyDismissed=false,rearrangeHistory=[],rearrangeNote='',rearrangeMoved=-1;
+  function close() { stop(); file=null; sourceTime=0; lastLayoutAttempt=null; clarifyQueue=[]; clarifyDismissed=false; rearrangeHistory=[]; rearrangeNote=''; rearrangeMoved=-1; releaseMovie(); d.close(); d.replaceChildren(); }
   d.oncancel=e=>{e.preventDefault();close();};
   window.addEventListener('pagehide',()=>{ if (d.open) close(); });
   document.addEventListener('visibilitychange',()=>{
@@ -93,7 +94,7 @@ export function createCapture(apply, capabilities=()=>({})) {
     if($('review')) click('review',review);
     if($('tour')) click('tour',()=>tour(count(r)?index:rooms.findIndex(count),0,start));
     if($('remove')) click('remove',()=>{ if(confirm('Remove the last room and its captured views?')){rooms.pop();index=rooms.length-1;r=rooms[index];start();} });
-    click('reset',()=>{ if(confirm('Clear all scan photos and room measurements in this tab? Existing studio projects will stay saved.')){rooms=[];file=null;lastLayoutAttempt=null;releaseMovie();launch();} });
+    click('reset',()=>{ if(confirm('Clear all scan photos and room measurements in this tab? Existing studio projects will stay saved.')){rooms=[];file=null;lastLayoutAttempt=null;clarifyQueue=[];clarifyDismissed=false;rearrangeHistory=[];rearrangeNote='';rearrangeMoved=-1;releaseMovie();launch();} });
   }
   function launch(f,existing=false) {
     if (!rooms.length) { index=0; r=fresh(0); rooms.push(r); }
@@ -498,23 +499,24 @@ export function createCapture(apply, capabilities=()=>({})) {
     const got=await engine.analyzeLayoutWithVideoEngine({contactSheet:sheet,audio,meta:{durationSec:+length.toFixed(1),voice:r.voiceSummary||undefined}});
     if(!alive())return {};
     if(!got?.layout?.rooms?.length)return {reason:got?.reason||'provider_unavailable'};
-    let infoRooms=engine.enterFromBelow(got.layout.rooms),orientNote='';
+    let infoRooms=engine.enterFromBelow(got.layout.rooms),orientNote='',aiQuestions=[],orientObj=null,orientFailed=false;
     if(infoRooms.length>=2)try{
-      update('Checking turns and door directions…');
+      update('Checking turns, storeys and door directions…');
       const oriented=await engine.orientLayoutWithVideoEngine({contactSheet:sheet,rooms:got.layout.rooms,transcript:got.layout.transcript||''});
       if(!alive())return {};
       if(oriented?.rooms?.length===infoRooms.length){
-        // Only turns that give a plan without overlapping rooms are used.
-        const turned=engine.enterFromBelow(oriented.rooms);
+        // Resolve minor AI edge overlaps (e.g. wider child room beside a corner) by sliding offset before validating.
+        const turned=engine.resolveRoomOverlaps(engine.enterFromBelow(oriented.rooms)).rooms;
         buildProject(turned.map((rm,k)=>({...fresh(k),...rm,height:r.height,cameraHeight:r.cameraHeight,fov:r.fov,shots:[{src:'x',hash:Array(96).fill(0)}]})));
-        infoRooms=turned;orientNote=oriented.orientNote||'';
-      }
-    }catch(e){console.error(e);}
+        infoRooms=turned;orientNote=oriented.orientNote||'';aiQuestions=oriented.questions??[];orientObj=oriented.orient??null;
+      }else orientFailed=true;
+    }catch(e){console.error(e);orientFailed=true;}
+    infoRooms=engine.resolveRoomOverlaps(infoRooms).rooms;
     const frames=picks.filter(s=>s.src),at=s=>s.actual??s.time;
     const drafts=infoRooms.map((info,k)=>{
       const q=fresh(k),lo=info.startSec??0,hi=info.endSec??length;
       Object.assign(q,{name:info.name,type:info.type,width:info.width,depth:info.depth,height:r.height,fov:r.fov,cameraHeight:r.cameraHeight,
-        parent:k?info.parent:-1,side:k?info.side:1,offset:0,passage:Boolean(info.passage),decoder:'On device',mode:'unaligned',manyRooms:false,
+        parent:k?info.parent:-1,side:k?info.side:1,offset:k?(info.offset??0):0,passage:Boolean(info.passage),decoder:'On device',mode:'unaligned',manyRooms:false,
         estimated:true,manual:true,checked:false,measuredFromVoice:Boolean(info.measured),
         autoSplit:infoRooms.length>=2?{index:k+1,total:infoRooms.length,from:lo,to:hi}:null,
         segment:{startSec:lo,endSec:hi,reasons:audio?['voice','storyboard']:['storyboard'],shapeHint:'rect'},
@@ -531,7 +533,10 @@ export function createCapture(apply, capabilities=()=>({})) {
       return q;
     });
     if(drafts.some(q=>!count(q)))return {reason:'no_views'};
-    buildProject(drafts);return {rooms:drafts};
+    try{buildProject(drafts);}catch(e){console.error(e);return {reason:'no_plan'};}
+    clarifyMod=engine;clarifyDismissed=false;rearrangeHistory=[];rearrangeNote='';rearrangeMoved=-1;
+    clarifyQueue=drafts.length>=2?engine.buildClarifyQuestions(drafts,{aiQuestions,transcript:got.layout.transcript||'',orient:orientObj,orientFailed}):[];
+    return {rooms:drafts};
   }
   async function autoSplitRooms(engine,v,samples,alive,update,skipAi=false){
     const edges=samples.map(s=>s.small?engine.detectWallEdges({data:s.small,width:s.width,height:s.height}):null);
@@ -816,6 +821,7 @@ export function createCapture(apply, capabilities=()=>({})) {
       <section class="sc-result">
         <div class="sc-result-head"><div><small>ROOM ${index+1} OF ${rooms.length}${floorCount>1?' · FLOOR '+((roomFloors?.[index]??r.floorLevel??0)+1)+' OF '+floorCount:''} · ${r.decoder?escape(r.decoder.toUpperCase())+' · ':''}${r.autoSplit?'AUTO-SPLIT WALKTHROUGH':r.mode==='panorama'?'360° PANORAMA':r.mode==='guided'?'GUIDED VIDEO':r.mode==='unaligned'?'UNALIGNED VIDEO':'CAPTURE DRAFT'}</small><h3>${escape(r.name)}</h3><p id="sc-summary"></p></div><span class="sc-draft">Editable draft</span></div>
         ${rooms.length>1?'<div class="sc-row">'+rooms.map((q,i)=>'<button type="button" data-switch-room="'+i+'" aria-pressed="'+(i===index)+'">'+(floorCount>1?'F'+((roomFloors?.[i]??q.floorLevel??0)+1)+' · ':'')+escape(q.name)+'</button>').join('')+'</div>':''}
+        <div id="sc-confirm" hidden></div>
         <div id="sc-layout"></div>
         <div class="sc-output"><button id="sc-plan" type="button"><b>2D Floor plan</b><small>Inspect and edit walls</small></button><button id="sc-orbit" type="button" class="primary"><b>3D View</b><small>Explore the model</small></button><button id="sc-walk" type="button"><b>Walkthrough</b><small>Walk inside the room</small></button></div>
         <p id="sc-problem" role="alert"></p><div id="sc-engine" role="status"></div>${lastLayoutAttempt&&(r.autoSplit||rooms.length===1)?'<p class="sc-warn">'+(WHY[lastLayoutAttempt.reason]??'The AI could not answer just now')+', so this draft was made on your device only. '+btn('retryLayout','Retry AI layout',true)+'</p>':''}${r.autoSplit?'<p>Detected '+rooms.length+' rooms'+(floorCount>1?' across '+floorCount+' floors':'')+' in your video and connected them automatically.'+(r.engine?.transcript?' <strong>Heard:</strong> “'+escape(r.engine.transcript.length>420?r.engine.transcript.slice(0,420)+'…':r.engine.transcript)+'”':'')+(r.engine?.orientNote?' <strong>Direction check:</strong> '+escape(r.engine.orientNote):'')+' Switch rooms above to rename, resize, or adjust doorway sides'+(floorCount>1?' (or change the stairs in the 2D editor).':'.')+'</p>':r.manyRooms?'<p>This clip may show more than one room. Enable the video engine to auto-split it, or add rooms with “+ Add another room” below.</p>':''}
@@ -884,19 +890,120 @@ export function createCapture(apply, capabilities=()=>({})) {
       $('summary').textContent=(Number.isFinite(r.width)?r.width.toFixed(2):'—')+' × '+(Number.isFinite(r.depth)?r.depth.toFixed(2):'—')+' m'+(Number.isFinite(r.width)&&Number.isFinite(r.depth)?' ('+feet(r.width)+' × '+feet(r.depth)+' ft)':'')+' · '+count(r)+'/'+total(index)+' views · '+r.tags.length+' opening suggestions';
       $('layout').replaceChildren(); $('problem').textContent='';
       try {
-        const boxes=arrange(rooms), floor=boxes[index].floor;
-        const group=boxes.filter(b=>b.floor===floor);
-        const l=Math.min(...group.map(b=>b.x)), t=Math.min(...group.map(b=>b.y));
-        const w=Math.max(...group.map(b=>b.x+b.w))-l, h=Math.max(...group.map(b=>b.y+b.h))-t;
-        $('layout').innerHTML='<small>FLOOR '+(floor+1)+' · FRONT ↑</small><svg viewBox="'+[l-.2,t-.2,w+.4,h+.4].join(' ')+'" aria-label="Floor layout">'+group.map(b=>{
-          const j=boxes.indexOf(b);
-          return '<rect x="'+b.x+'" y="'+b.y+'" width="'+b.w+'" height="'+b.h+'" fill="'+(j===index?'var(--room-on,#c8e5d9)':'var(--room,#fff)')+'" stroke="var(--room-wall,#16453a)" stroke-width=".08"/><text text-anchor="middle" x="'+(b.x+b.w/2)+'" y="'+(b.y+b.h/2+.1)+'" font-size="'+Math.min(.38,b.w/(rooms[j].name.length*.72+1))+'">'+escape(rooms[j].name)+'</text>';
-        }).join('')+group.map(b=>rooms[boxes.indexOf(b)].tags.map(t=>{
-          const vertical=t.side%2, at=[b.y,b.x+b.w,b.y+b.h,b.x][t.side], len=vertical?b.h:b.w, lo=vertical?b.y:b.x;
-          const mid=lo+clamp(t.fraction,.1,.9)*len, half=Math.min(len-.2,t.size)/2, color=t.type==='window'?'#4a8aa6':'#db9853';
-          return '<line x1="'+(vertical?at:mid-half)+'" y1="'+(vertical?mid-half:at)+'" x2="'+(vertical?at:mid+half)+'" y2="'+(vertical?mid+half:at)+'" stroke="'+color+'" stroke-width=".14"/>';
-        }).join('')).join('')+'</svg>';
+        if(clarifyMod?.renderFloorSvgs){
+          const activeQ=!clarifyDismissed&&clarifyQueue[0]||null;
+          $('layout').innerHTML=clarifyMod.renderFloorSvgs(rooms,{activeIndex:index,highlightIndex:activeQ?.room??rearrangeMoved});
+        }else{
+          const boxes=arrange(rooms), floor=boxes[index].floor;
+          const group=boxes.filter(b=>b.floor===floor);
+          const l=Math.min(...group.map(b=>b.x)), t=Math.min(...group.map(b=>b.y));
+          const w=Math.max(...group.map(b=>b.x+b.w))-l, h=Math.max(...group.map(b=>b.y+b.h))-t;
+          $('layout').innerHTML='<small>FLOOR '+(floor+1)+' · FRONT ↑</small><svg viewBox="'+[l-.2,t-.2,w+.4,h+.4].join(' ')+'" aria-label="Floor layout">'+group.map(b=>{
+            const j=boxes.indexOf(b);
+            return '<rect x="'+b.x+'" y="'+b.y+'" width="'+b.w+'" height="'+b.h+'" fill="'+(j===index?'var(--room-on,#c8e5d9)':'var(--room,#fff)')+'" stroke="var(--room-wall,#16453a)" stroke-width=".08"/><text text-anchor="middle" x="'+(b.x+b.w/2)+'" y="'+(b.y+b.h/2+.1)+'" font-size="'+Math.min(.38,b.w/(rooms[j].name.length*.72+1))+'">'+escape(rooms[j].name)+'</text>';
+          }).join('')+group.map(b=>rooms[boxes.indexOf(b)].tags.map(t=>{
+            const vertical=t.side%2, at=[b.y,b.x+b.w,b.y+b.h,b.x][t.side], len=vertical?b.h:b.w, lo=vertical?b.y:b.x;
+            const mid=lo+clamp(t.fraction,.1,.9)*len, half=Math.min(len-.2,t.size)/2, color=t.type==='window'?'#4a8aa6':'#db9853';
+            return '<line x1="'+(vertical?at:mid-half)+'" y1="'+(vertical?mid-half:at)+'" x2="'+(vertical?at:mid+half)+'" y2="'+(vertical?mid+half:at)+'" stroke="'+color+'" stroke-width=".14"/>';
+          }).join('')).join('')+'</svg>';
+        }
       }catch(e){$('layout').textContent=e.message;}
+    }
+    function drawConfirm(keepDraft=false){
+      const box=$('confirm');if(!box)return;
+      if(!clarifyMod?.renderFloorSvgs||rooms.length<2){box.hidden=true;box.replaceChildren();return;}
+      const savedDraft=keepDraft?($('rearrange-input')?.value??''):'';
+      const activeQ=!clarifyDismissed&&clarifyQueue[0]||null;
+      box.hidden=false;
+      const moveOpts=rooms.slice(1).map((rm,k)=>'<option value="'+(k+1)+'">'+escape(rm.name)+'</option>').join('');
+      const promptHtml='<div class="sc-rearrange"><textarea id="sc-rearrange-input" rows="2" maxlength="500" placeholder="Rearrange rooms… e.g. Move Common Bathroom to the left of Hall, swap Master Bedroom and Second Bedroom, or single floor">'+escape(savedDraft)+'</textarea>'
+        +'<div class="sc-rearrange-actions">'+btn('rearrange-go','Rearrange',true)+(capabilities().on?btn('rearrange-ai','Ask AI'):'')+(rearrangeHistory.length?btn('rearrange-undo','Undo'):'')+'</div></div>'
+        +(rearrangeNote?'<p class="sc-rearrange-note" role="status">'+escape(rearrangeNote)+'</p>':'');
+      const applyUpdated=(updated,movedIdx,noteText)=>{
+        const snap=rooms.map(rm=>({...rm,tags:(rm.tags||[]).map(t=>({...t}))}));
+        rearrangeHistory.push(snap);
+        if(rearrangeHistory.length>15)rearrangeHistory.shift();
+        updated.forEach((u,k)=>Object.assign(rooms[k],u));
+        rooms.forEach(rm=>{if(!rm.hasStairs){delete rm.hasStairs;delete rm.stairShape;}if(!rm.floorLevel)delete rm.floorLevel;});
+        rearrangeMoved=movedIdx>=0?movedIdx:-1;
+        rearrangeNote=noteText||'';
+        if(movedIdx>=0&&movedIdx<rooms.length){index=movedIdx;r=rooms[index];}
+        review();
+      };
+      const bindPrompt=()=>{
+        const input=$('rearrange-input');if(!input)return;
+        const run=async(forceAi=false)=>{
+          const text=input.value.trim();
+          if(!text){rearrangeNote='Describe how to move or swap rooms first.';drawConfirm(true);return;}
+          if(!forceAi&&clarifyMod.rearrangeFromPrompt){
+            const local=clarifyMod.rearrangeFromPrompt(rooms,text);
+            if(local.changed){applyUpdated(local.rooms,local.moved,local.note);return;}
+            if(!capabilities().on){rearrangeNote=local.note;drawConfirm(true);return;}
+          }
+          if(!capabilities().on){rearrangeNote='Try: “Move X to the left of Y” or “Swap X and Y”.';drawConfirm(true);return;}
+          const goBtn=$('rearrange-go'),aiBtn=$('rearrange-ai');
+          if(goBtn)goBtn.disabled=true;if(aiBtn)aiBtn.disabled=true;
+          rearrangeNote='Asking AI to rearrange rooms…';
+          const noteEl=box.querySelector('.sc-rearrange-note');
+          if(noteEl)noteEl.textContent=rearrangeNote;
+          else box.insertAdjacentHTML('beforeend','<p class="sc-rearrange-note" role="status">'+escape(rearrangeNote)+'</p>');
+          const state=token;
+          try{
+            const summary=rooms.map((rm,k)=>({i:k,name:rm.name,type:rm.type,parent:k?rooms[rm.parent]?.name:null,side:['front','right','back','left','upstairs'][rm.side]||'none',floor:rm.floorLevel??0,width:rm.width,depth:rm.depth}));
+            const res=await fetch('api/ai/rooms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:JSON.stringify({rooms:summary,instruction:text})})});
+            const data=await res.json().catch(()=>({}));
+            if(token!==state||!d.open)return;
+            if(!res.ok)throw Error(data.error||'AI could not rearrange right now.');
+            const applied=clarifyMod.applyRoomFacts(rooms,data.facts);
+            if(applied.changed){applyUpdated(applied.rooms,applied.moved,applied.note);return;}
+            rearrangeNote=applied.note;
+          }catch(e){if(token!==state||!d.open)return;rearrangeNote=e.message;}
+          finally{if(token===state&&d.open)drawConfirm(true);}
+        };
+        click('rearrange-go',()=>run(false));
+        if($('rearrange-ai'))click('rearrange-ai',()=>run(true));
+        if($('rearrange-undo'))click('rearrange-undo',()=>{
+          const prev=rearrangeHistory.pop();if(!prev)return;
+          prev.forEach((u,k)=>Object.assign(rooms[k],u));
+          rooms.forEach(rm=>{if(!rm.hasStairs){delete rm.hasStairs;delete rm.stairShape;}if(!rm.floorLevel)delete rm.floorLevel;});
+          rearrangeMoved=-1;rearrangeNote='Undid last change.';review();
+        });
+        input.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();run(false);}};
+      };
+      if(!activeQ){
+        box.innerHTML='<div class="sc-confirm-bar"><span><strong>Quick adjust</strong> · Prompt to rearrange or hover any choice to preview.</span><div class="sc-row"><select id="sc-adjust-room" aria-label="Room to move">'+moveOpts+'</select>'+btn('adjust-place','Move room')+btn('adjust-storeys','Floors & stairs')+'</div></div>'+promptHtml;
+        click('adjust-place',()=>{const idx=+$('adjust-room').value;clarifyDismissed=false;clarifyQueue=[{id:'side:'+idx,kind:'side',room:idx,target:rooms[idx].parent,q:'From '+(rooms[rooms[idx].parent]?.name||'previous room')+', which wall should '+rooms[idx].name+' be on?',why:'Hover each wall to see where it would be placed.',options:['Front (top)','Right','Back (bottom)','Left'].map((l,s)=>({label:l,value:String(s)}))},{id:'connect:'+idx,kind:'connect',room:idx,q:'Which room opens into '+rooms[idx].name+'?',why:'Pick the connecting room if it changed.',options:Array.from({length:idx},(_,p)=>({label:rooms[p].name,value:String(p)})).slice(0,4)}].filter(q=>q.kind!=='connect'||q.options.length>=2);review();});
+        click('adjust-storeys',()=>{clarifyDismissed=false;clarifyQueue=[{id:'storeys',kind:'storeys',room:Math.max(1,rooms.findIndex(q=>q.side===4)),q:'How many floors does this home have?',why:'Preview single-floor vs two-floor layout before building.',options:[{label:'Single floor (no stairs)',value:'1'},{label:'Two floors (with stairs)',value:'2'}]},{id:'stairs',kind:'stairs',room:Math.max(0,rooms.findIndex(q=>q.hasStairs)),q:'What shape is the staircase?',why:'Updates the staircase layout on the plan.',options:[{label:'U-shaped',value:'u'},{label:'L-shaped',value:'l'},{label:'Straight',value:'straight'},{label:'No staircase',value:'none'}]}];review();});
+        bindPrompt();
+        return;
+      }
+      box.innerHTML='<div class="sc-confirm-head"><small>CONFIRM PLACEMENT · '+clarifyQueue.length+' LEFT</small><strong>'+escape(activeQ.q)+'</strong><p>'+escape(activeQ.why||'')+'</p></div>'
+        +'<div class="sc-q-options">'+activeQ.options.map((opt,oi)=>'<button type="button" class="sc-q-btn" data-qopt="'+oi+'">'+escape(opt.label)+'</button>').join('')
+        +'<button type="button" class="sc-q-skip" id="sc-q-skip">Keep current layout</button></div>'+promptHtml;
+      const showPreview=(opt)=>{
+        try{
+          const trial=clarifyMod.applyClarifyAnswer(rooms,activeQ,opt.value);
+          $('layout').innerHTML=clarifyMod.renderFloorSvgs(trial,{activeIndex:index,highlightIndex:activeQ.room??-1,preview:true,previewNote:'Preview: '+opt.label});
+        }catch{ /* leave current SVG */ }
+      };
+      const clearPreview=()=>{
+        try{$('layout').innerHTML=clarifyMod.renderFloorSvgs(rooms,{activeIndex:index,highlightIndex:activeQ.room??-1});}catch{}
+      };
+      box.querySelectorAll('[data-qopt]').forEach(b=>{
+        const opt=activeQ.options[+b.dataset.qopt];
+        b.onpointerenter=()=>showPreview(opt);
+        b.onfocus=()=>showPreview(opt);
+        b.onpointerleave=clearPreview;
+        b.onblur=clearPreview;
+        b.onclick=()=>{
+          const updated=clarifyMod.applyClarifyAnswer(rooms,activeQ,opt.value);
+          clarifyQueue.shift();
+          if(activeQ.kind==='storeys'&&opt.value==='1')clarifyQueue=clarifyQueue.filter(q=>q.kind!=='stairs');
+          applyUpdated(updated,activeQ.room??-1,'Applied: '+opt.label);
+        };
+      });
+      click('q-skip',()=>{clarifyDismissed=true;clarifyQueue=[];review();});
+      bindPrompt();
     }
     for(const id of ['width','depth','fov','cameraHeight','height','offset','side','parent','name','type','passage']) if($(id)) $(id).oninput=e=>{
       const input=e.target;
@@ -937,7 +1044,7 @@ export function createCapture(apply, capabilities=()=>({})) {
       };
       $('mark').replaceChildren(img);
     }
-    $('wall').onchange=wall;wall();tags();refresh(true);
+    $('wall').onchange=wall;wall();tags();refresh(true);drawConfirm();
     let advising=false;
     async function advise(vision=false,remote=false){
       if(advising)return;
@@ -946,6 +1053,22 @@ export function createCapture(apply, capabilities=()=>({})) {
       advising=true;$('promptGo').disabled=true;if($('cloudPrompt'))$('cloudPrompt').disabled=true;if($('vision'))$('vision').disabled=true;
       $('advice').textContent=vision?'Analyzing the labelled photos…':'Applying your instructions…';
       try{
+        // Route multi-room layout/rearrange requests safely instead of sending them to the single-room editor
+        // (which cannot move rooms and could overwrite the selected room's type).
+        if(!vision&&rooms.length>=2&&clarifyMod?.rearrangeFromPrompt){
+          const arranged=clarifyMod.rearrangeFromPrompt(rooms,instruction);
+          if(arranged.changed){
+            const snap=rooms.map(rm=>({...rm,tags:(rm.tags||[]).map(t=>({...t}))}));
+            rearrangeHistory.push(snap);
+            if(rearrangeHistory.length>15)rearrangeHistory.shift();
+            arranged.rooms.forEach((u,k)=>Object.assign(rooms[k],u));
+            rooms.forEach(rm=>{if(!rm.hasStairs){delete rm.hasStairs;delete rm.stairShape;}if(!rm.floorLevel)delete rm.floorLevel;});
+            rearrangeMoved=arranged.moved>=0?arranged.moved:-1;
+            rearrangeNote=arranged.note;
+            if(rearrangeMoved>=0&&rearrangeMoved<rooms.length){index=rearrangeMoved;r=rooms[index];}
+            review();$('advice').textContent=arranged.note;$('prompt').value='';return;
+          }
+        }
         const local=localAdvice(instruction,selected);
         let patch=local.patch,reply=local.reply;
         if(vision || remote || (capabilities().on && !Object.keys(patch).length)){

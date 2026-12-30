@@ -181,6 +181,20 @@ class Launcher(unittest.TestCase):
         sent = json.loads(call.call_args[0][0].data)
         self.assertEqual([q["type"] for q in sent["input"]], ["text", "text", "text", "image"]); self.assertIs(sent["store"], False)
         self.assertEqual(self.post("/api/ai/fix", {"text": "plan", "pictures": [{**picture, "mimeType": "text/html"}]})[0], 400)
+        # A video: its sound is written down, its pictures are looked at.
+        audio = {"data": "AAAA", "mimeType": "audio/wav"}
+        with say('{"rooms":[]}') as call:
+            self.assertEqual(self.post("/api/ai/listen", {"text": "sound", "audio": audio})[0], 200)
+        sent = json.loads(call.call_args[0][0].data)
+        self.assertIn("audio", [q["type"] for q in sent["input"]]); self.assertIn("lines", sent["response_format"]["schema"]["properties"])
+        self.assertEqual(self.post("/api/ai/listen", {"text": "sound", "audio": {**audio, "mimeType": "text/html"}})[0], 400)
+        # Every model has its own daily limit: a video goes on to the next one, also when one gives no answer at all.
+        full = lambda: urllib.error.HTTPError("", 429, "", {}, io.BytesIO(b"{}"))
+        with mock.patch("run.urllib.request.urlopen", side_effect=[full(), full(), TimeoutError(), io.BytesIO(b'{"output_text": "{}"}')]) as call:
+            self.assertEqual(self.post("/api/ai/listen", {"text": "sound", "audio": audio})[0], 200)
+        self.assertEqual(len({json.loads(c[0][0].data)["model"] for c in call.call_args_list}), 4)
+        with say('{"rooms":[]}'):
+            self.assertEqual(self.post("/api/ai/look", {"text": "pictures", "pictures": [picture]})[0], 200)
         with say("not json"):
             self.assertEqual(self.post("/api/ai/chat", {"text": "hi"})[0], 502)
         entry = {"image": "data:image/png;base64," + "A" * 60, "value": "sofa", "w": 2, "d": 0.9}
@@ -194,6 +208,7 @@ class Launcher(unittest.TestCase):
         self.assertEqual(run.Memory(self.folder).data, run.memory.data, "it survives a restart")
         self.assertEqual(self.post("/api/settings", {"autoFix": False, "learn": False}), (200, {"autoFix": False, "learn": False}))
         self.assertEqual(self.post("/api/ai/fix", {"text": "plan", "pictures": [picture]})[0], 403)
+        self.assertEqual(self.post("/api/ai/listen", {"text": "sound", "audio": audio})[0], 403)
         self.assertEqual(self.post("/api/memory", entry)[0], 403)
         self.assertEqual(self.post("/api/memory/remove", {"id": made})[0], 200)
         self.assertEqual(self.post("/api/memory/remove", {"id": made})[0], 404)

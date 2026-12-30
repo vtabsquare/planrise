@@ -210,7 +210,8 @@ export function findRooms(geo) {
     if (next.length === left.length) { next.forEach((k) => { grid.cells[k] = -1; }); break; } left = next;
   }
   for (const r of rooms) {
-    const label = geo.labels.find((l) => grid.cells[Math.floor(l.z / CELL) * cols + Math.floor(l.x / CELL)] === r.id);
+    // Rooms that were joined into one space have several names. In a home from the chat the largest of them names it, not the small hall.
+    const inside = geo.labels.filter((l) => grid.cells[Math.floor(l.z / CELL) * cols + Math.floor(l.x / CELL)] === r.id), label = inside.length > 1 && inside.every((l) => l.own) ? inside.reduce((p, q) => (q.own > p.own ? q : p)) : inside[0];
     Object.assign(r, { type: label?.type, name: label?.name, sized: label?.sized, guessed: label?.guessed && label.name ? true : undefined, floor: label?.floor, wall: label?.wall, doors: 0, windows: 0, next: new Set(), wide: false, labelId: label?.id }, middle(grid, r));
   }
   for (const w of geo.walls) for (const o of w.openings) {

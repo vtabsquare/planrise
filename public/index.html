@@ -10,6 +10,7 @@
 <script src="js/theme.js"></script>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="capture.css">
+<link rel="stylesheet" href="film.css">
 <link rel="stylesheet" href="spacewalk-ui.css">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js"}}</script>
 </head>
@@ -140,9 +141,9 @@
         <p class="note">No drawing needed. Works for homes with several floors too. <button type="button" class="link openRules">How to take and name the photos</button></p>
       </div>
       <div class="way" id="videoWay">
-        <div class="drop"><svg aria-hidden="true"><use href="#i-video"/></svg><strong>Build from video</strong><span id="videoLead">Film a room while you turn slowly. The app finds its walls, doors and windows and draws it.</span></div>
+        <div class="drop"><svg aria-hidden="true"><use href="#i-video"/></svg><strong>Build from video</strong><span id="videoLead">Walk through the whole home and say each room and its size. The app finds every room, asks for what is missing and draws the 2D plan.</span></div>
         <button class="primary" id="homeCapture">Start with video</button>
-        <p class="note"><span id="videoRule">One video for each room.</span> MP4, MOV or WebM, up to 3 minutes.</p>
+        <p class="note"><span id="videoRule">One video for the whole home.</span> MP4, MOV or WebM, up to 10 minutes.</p>
       </div>
     </div>
     <p class="error" id="homeError" role="alert"></p>
@@ -245,7 +246,7 @@
     <button class="item" id="sampleHome" data-sample="samples/home.svg"><svg aria-hidden="true"><use href="#i-plan"/></svg><span><strong>Try a two-bedroom home</strong><small>A sample with room names</small></span></button>
     <button class="item" id="sampleSketch" data-sample="samples/sketch.svg"><svg aria-hidden="true"><use href="#i-fix"/></svg><span><strong>Try a simple line sketch</strong><small>A sample drawn with thin lines</small></span></button>
     <button class="item" id="blank"><svg aria-hidden="true"><use href="#i-wall"/></svg><span><strong>Draw from scratch</strong><small>Start with an empty sheet</small></span></button>
-    <button class="item" id="studioCapture"><svg aria-hidden="true"><use href="#i-orbit"/></svg><span><strong>Guided 360° capture</strong><small>Camera, video or review a scan</small></span></button>
+    <button class="item" id="studioCapture"><svg aria-hidden="true"><use href="#i-orbit"/></svg><span><strong>Build from video</strong><small>One walk through the whole home</small></span></button>
     <button class="item" id="openProject"><svg aria-hidden="true"><use href="#i-open"/></svg><span><strong>Open a saved project</strong><small>A SpaceWalk project file</small></span></button>
     <button class="item" id="previous" hidden><svg aria-hidden="true"><use href="#i-back"/></svg><span><strong>Go back to the previous project</strong><small>The one you had open before this</small></span></button>
   </div>

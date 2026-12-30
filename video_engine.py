@@ -66,16 +66,18 @@ def expand(a):
 
 # The whole-home answers: the same rules as expandLayoutReply and applyOrientationReply in video-engine/schema.js.
 SPOKEN_TYPES = [(kind, re.compile(words, re.I)) for kind, words in (
-    ("bathroom", r"\b(?:bath(?:room)?|washroom|toilet|restroom|wc|powder\s*room)\b"),
-    ("bedroom", r"\b(?:master\s*bed(?:room)?|bed(?:room)?|guest\s*room)\b"),
-    ("kitchen", r"\bkitchen\b"),
-    ("dining", r"\bdining(?:\s*room)?\b"),
-    ("hallway", r"\b(?:hall(?:way)?|corridor|passage|landing|foyer|lobby)\b"),
-    ("living", r"\b(?:living(?:\s*room)?|lounge|drawing(?:\s*room)?|family\s*room)\b"),
-    ("office", r"\b(?:office|study)\b"),
-    ("garage", r"\b(?:garage|parking)\b"),
-    ("outdoor", r"\b(?:balcony|patio|terrace|deck|porch)\b"),
-    ("storage", r"\b(?:stor(?:age|e\s*room)|closet|utility|pantry)\b"))]
+    ("bathroom", r"\b(?:bath(?:room)?|en[\s-]*suite|washroom|toilet|restroom|wc|powder\s*room|cloakroom|lavatory|shower\s*room|wet\s*room|attached\s*bath|common\s*bath)\b"),
+    ("bedroom", r"\b(?:master\s*bed(?:room)?|bed(?:room)?|guest\s*(?:bed)?room|kids?\s*room|children'?s?\s*room|nursery|maid'?s?\s*room|servant'?s?\s*room|bunk\s*room|sleeping\s*room)\b"),
+    ("kitchen", r"\b(?:(?:modular|wet|dry)\s*kitchen|kitchen(?:ette)?|scullery|cook\s*house)\b"),
+    ("dining", r"\b(?:dining(?:\s*(?:room|area|hall))?|breakfast\s*(?:nook|area|room))\b"),
+    ("open", r"\b(?:open[\s-]*(?:plan|kitchen|living)|great\s*room|living[\s,&]+(?:and\s+)?dining(?:\s+kitchen)?|kitchen[\s,&]+living(?:\s+dining)?)\b"),
+    ("hallway", r"\b(?:hall(?:way)?|corridor|passage(?:way)?|landing|foyer|lobby|entry(?:way)?|entrance(?:\s*hall)?|mud\s*room|vestibule|gallery|atrium|reception)\b"),
+    ("living", r"\b(?:living(?:\s*(?:room|area))?|lounge|drawing(?:\s*room)?|family\s*room|sitting\s*room|tv\s*room|den|parlou?r|sun\s*room|conservatory)\b"),
+    ("office", r"\b(?:(?:home\s*)?office|study(?:\s*room)?|library|work\s*(?:space|room)|studio|craft\s*room|hobby\s*room|sewing\s*room|computer\s*room)\b"),
+    ("garage", r"\b(?:garage|parking|car\s*(?:port|park|porch)|bike\s*parking|workshop|shed)\b"),
+    ("outdoor", r"\b(?:balcony|patio|(?:roof\s*)?terrace|rooftop|(?:sun\s*)?deck|(?:front\s*|back\s*)?porch|verandah?|sit[\s-]*out|portico|court\s*yard|garden|lawn|(?:back|front)?\s*yard|gazebo|pergola|loggia|lanai)\b"),
+    ("storage", r"\b(?:stor(?:age|e\s*room)|(?:walk[\s-]*in\s*)?(?:closet|wardrobe)|dressing\s*(?:room|area)|utility(?:\s*room)?|laundry(?:\s*room)?|wash\s*area|pantry|larder|linen\s*closet|box\s*room|boiler\s*room|mechanical\s*room|electrical\s*room|server\s*room|(?:wine\s*)?cellar|loft|attic)\b"),
+    ("other", r"\b(?:pooja|puja|prayer|temple|mandir|altar|meditation|yoga|(?:home\s*)?gym|fitness|sauna|spa|salon|(?:home\s*)?(?:theatre|theater|cinema|media\s*room)|entertainment\s*room|rec(?:reation)?\s*room|games?\s*room|play\s*room|(?:home\s*)?bar|music\s*room|basement|annex|outbuilding|security\s*room|guard\s*room|staff\s*room|clinic|shop)\b"))]
 UNIT = r"(?:ft|feet|foot|m|met(?:er|re)s?)"
 SPOKEN_SIZE = re.compile(r"(\d+(?:\.\d+)?)\s*(?:" + UNIT + r"\s*)?(?:by|x|×)\s*(\d+(?:\.\d+)?)(?:\s*(" + UNIT + r")\b)?", re.I)
 IN_METRES = {"m": 1, "ft": 0.3048, "cm": 0.01, "in": 0.0254}
@@ -149,8 +151,8 @@ def said_sizes(rooms, transcript, unit):
         d["wm"], d["dm"] = d["w"] * k, d["d"] * k
     near = lambda a, b: abs(a - b) <= max(0.06, b * 0.03)
     pair = lambda r, w, d: near(r["wm"], w) and near(r["dm"], d)
-    halls = ("living", "hallway")
-    fits = lambda kind, d: d["type"] == kind or (kind in halls and d["type"] in halls)
+    halls, shared = ("living", "hallway"), ("living", "dining", "kitchen")
+    fits = lambda kind, d: d["type"] == kind or (kind in halls and d["type"] in halls) or (kind == "open" and d["type"] in shared) or (d["type"] == "open" and kind in shared)
     sized = lambda r: number(r.get("wm"), 1, 90) and number(r.get("dm"), 1, 90)
     asked = [(i, r, r["t"] if r.get("t") in TYPES else "other", digits(r["n"].strip()) if isinstance(r.get("n"), str) else "") for i, r in sorted(rooms.items()) if not re.search(r"\bstair", str(r.get("n") or ""), re.I)]
 
@@ -211,12 +213,15 @@ def expand_layout(a, room_count=0):
                 given.setdefault(int(r["i"]), r)
     else:
         given = {i: r for i, r in enumerate(raw[:count]) if isinstance(r, dict)}
-    floors = [int(given[i]["fl"]) if i in given and whole(given[i].get("fl"), 0, 5) else 0 for i in range(count)]
+    transcript, stair_check = tidy(a.get("tx"), 1500), tidy(a.get("stairCheck"), 240)
+    stair_words = bool(re.search(r"\b(?:stair(?:case|way|well|s)?|steps?\s+(?:up|down)|upstairs|downstairs|first\s+floor|second\s+floor|upper\s+floor|ground\s+floor|mezzanine|duplex|two[\s-]*(?:storey|story)|multi[\s-]*(?:storey|story))\b", transcript, re.I))
+    has_floors = isinstance(a.get("floors"), int) and not isinstance(a.get("floors"), bool)
+    force_single = a.get("floors") == 1 or (has_floors and bool(re.match(r"^\s*none\b", stair_check, re.I)) and not stair_words)
+    floors = [0 if force_single else (int(given[i]["fl"]) if i in given and whole(given[i].get("fl"), 0, 5) else 0) for i in range(count)]
     levels = sorted(set(floors))
     floors, many = [levels.index(f) for f in floors], len(levels) > 1
     order = sorted(range(count), key=lambda i: (floors[i], i)) if many else list(range(count))
     new = {old: i for i, old in enumerate(order)}
-    transcript, stair_check = tidy(a.get("tx"), 1500), tidy(a.get("stairCheck"), 240)
     unit = str(a.get("u")).lower() if str(a.get("u")).lower() in IN_METRES else ""
     said = said_sizes(given, transcript, unit)
     # The AI sometimes gives feet as if they were metres.
@@ -261,7 +266,7 @@ def expand_layout(a, room_count=0):
                 "width": across if has_across else usual[0], "depth": down if has_down else usual[1], "measured": has_across and has_down, "sizeClass": size_class}
         if many or floor > 0:
             room["floorLevel"] = floor
-        if r.get("stair"):
+        if not force_single and r.get("stair"):
             room["hasStairs"] = True
             shape = spoken_stairs(transcript) or (r["stairShape"] if r.get("stairShape") in STAIRS else None) or spoken_stairs(stair_check)
             if shape:
@@ -328,26 +333,34 @@ def apply_orientation(base, orient):
     for m in dicts(orient.get("rooms")):
         if whole(m.get("i"), 0, len(rooms) - 1):
             meta.setdefault(int(m["i"]), m)
+    collapse = orient.get("verifiedFloors") == 1 and not isinstance(orient.get("verifiedFloors"), bool) and any((r.get("floorLevel") or 0) > 0 or r.get("hasStairs") for r in rooms)
+    if collapse:
+        for r in rooms:
+            r["floorLevel"] = 0
+            r.pop("hasStairs", None)
+            r.pop("stairShape", None)
     heading, walls, closed = [1] * len(rooms), {}, ("bedroom", "bathroom", "garage")
     turns = {"straight": 0, "right": 1, "back": 2, "left": 3}
     for i, room in enumerate(rooms[1:], 1):
-        if room["side"] == 4 or i not in links:
+        if room["side"] == 4 and not collapse:
             continue
-        link, level = links[i], room.get("floorLevel") or 0
-        parent = int(link["from"]) if whole(link.get("from"), 0, i - 1) and (rooms[int(link["from"])].get("floorLevel") or 0) == level else room["parent"]
-        turn = link.get("turn") if isinstance(link.get("turn"), str) else ""
+        if i not in links and room["side"] < 4:
+            continue
+        link, level = links.get(i), room.get("floorLevel") or 0
+        parent = int(link["from"]) if link and whole(link.get("from"), 0, i - 1) and (rooms[int(link["from"])].get("floorLevel") or 0) == level else room["parent"]
+        turn = link.get("turn") if link and isinstance(link.get("turn"), str) else ""
         taken = walls.setdefault(parent, set())
         if parent > 0 and rooms[parent]["side"] < 4:
             taken.add((rooms[parent]["side"] + 2) % 4)
-        opp = opposite_side(rooms, i, parent, link.get("transcriptCheck"))
+        opp = opposite_side(rooms, i, parent, link.get("transcriptCheck")) if link else None
         wanted = opp if opp is not None and opp not in taken else (heading[parent] + turns.get(turn, 0)) % 4
         wall = next((s for s in (wanted, 1, 0, 2, 3) if s not in taken), wanted)
         taken.add(wall)
         room["parent"], room["side"], heading[i] = parent, wall, wall
         private = room.get("type") in closed or rooms[parent].get("type") in closed
-        seen = link["exitCheck"] if isinstance(link.get("exitCheck"), str) else ""
+        seen = link["exitCheck"] if link and isinstance(link.get("exitCheck"), str) else ""
         door = re.search(r"\bdoor(?:way)?\b", seen, re.I) and not re.search(r"\bno\s+door\b", seen, re.I)
-        if isinstance(link.get("pass"), bool):
+        if link and isinstance(link.get("pass"), bool):
             room["passage"] = link["pass"] and not private and not (door and room.get("passage") is False)
         elif private:
             room["passage"] = False
@@ -356,6 +369,28 @@ def apply_orientation(base, orient):
         if side(m.get("facing")):
             rooms[i]["facing"] = int(m["facing"])
     return {"rooms": rooms, "orientNote": tidy(orient.get("orientNote"), 200)}
+
+
+def expand_questions(orient, room_count=0):
+    limit = room_count if isinstance(room_count, int) and room_count > 0 else 12
+    kinds, out = ("storeys", "stairs", "connect", "side", "door"), []
+    for item in dicts(orient.get("questions") if isinstance(orient, dict) else []):
+        kind, q = item.get("kind"), tidy(item.get("q"), 140)
+        if kind not in kinds or not q:
+            continue
+        row = {"kind": kind}
+        if whole(item.get("room"), 0, limit - 1):
+            row["room"] = int(item["room"])
+        if whole(item.get("target"), 0, limit - 1):
+            row["target"] = int(item["target"])
+        row["q"] = q
+        why = tidy(item.get("why"), 160)
+        if why:
+            row["why"] = why
+        out.append(row)
+        if len(out) >= 4:
+            break
+    return out
 
 
 def meta_text(meta):
@@ -464,7 +499,7 @@ class VideoEngine:
         first = [m.strip() for m in (self.env.get("AI_LAYOUT_MODEL") or "").split(",") if m.strip()]
         return [m for m in (*first, "gemini-3.8-flash", self.env.get("GEMINI_MODEL"), *self.models(), "gemini-3.5-flash-lite") if m]
 
-    def ask(self, image, mime_type, text, request=REQUEST, models=None, most=0, seconds=SECONDS, thinking=("low", "minimal"), audio=None, patient=False):
+    def ask(self, image, mime_type, text, request=REQUEST, models=None, most=0, seconds=SECONDS, per_try=35, thinking=("low", "minimal"), audio=None, patient=False):
         most, end, busy, tries = most or int(cap(self.env, "AI_VIDEO_MAX_OUTPUT_TOKENS", 320)) or 320, time.monotonic() + seconds, False, 0
         parts = [{"type": "text", "text": request["prompt"]}, {"type": "text", "text": text}, {"type": "image", "data": image, "mime_type": mime_type}]
         if audio:
@@ -492,7 +527,7 @@ class VideoEngine:
                         "model": model, "store": False, "input": parts,
                         # Thinking counts towards the limit on the answer. The small models allow "minimal"; "low" could use up all of it.
                         "generation_config": {"thinking_level": thinking["flash-lite" in model], "max_output_tokens": most},
-                        "response_format": {"type": "text", "mime_type": "application/json", "schema": request["schema"]}}, min(left, 35))
+                        "response_format": {"type": "text", "mime_type": "application/json", "schema": request["schema"]}}, min(left, per_try))
                 except (OSError, ValueError) as e:  # also a timeout
                     print("Video engine:", model, type(e).__name__, file=sys.stderr)
                     continue
@@ -595,8 +630,8 @@ class VideoEngine:
             layout = expand_layout(compact, count)
             return {"layout": layout} if layout["rooms"] else None
 
-        return self.answer("layout:v6:" + image + text + (audio["data"] if audio else ""), est, lambda: self.ask(
-            image, mime_type, text, HOME["layout"], self.layout_models(), 2200, 75, ("low", "low"), audio, True), use, layout=None)
+        return self.answer("layout:v7:" + image + text + (audio["data"] if audio else ""), est, lambda: self.ask(
+            image, mime_type, text, HOME["layout"], self.layout_models(), 3200, 95, 40, ("medium", "medium"), audio, True), use, layout=None)
 
     def orient_layout(self, b):
         image, mime_type = self.check(b, 1_200_000)
@@ -616,10 +651,10 @@ class VideoEngine:
         text = json.dumps(short({"rooms": [short({"i": i, "name": clean(r.get("name"), 32) or f"Room {i + 1}", "type": clean(r.get("type"), 16) or "other", "fl": level(r) if many else None, "stair": True if r.get("hasStairs") else None, "from": two(r.get("startSec")), "to": two(r.get("endSec"))}) for i, r in enumerate(rooms)],
                                  "transcript": clean(b.get("transcript"), 1500) or None}), separators=(",", ":"), ensure_ascii=False)
         # Only the turns are remembered: the rooms come from the browser, and their sizes may differ the next time.
-        models = [self.env.get("AI_ORIENT_MODEL") or "gemini-3.5-flash-lite", *self.layout_models()]
-        return self.answer("orient:v6:" + image + text, math.ceil((len(text) + 2200) / 4) + 1200, lambda: self.ask(
-            image, mime_type, text, HOME["orient"], models, 2400, 50, ("medium", "medium"), None, True),
-            lambda compact: {"orient": compact}, lambda kept: {**kept, **apply_orientation(rooms, kept["orient"])}, orient=None)
+        models = [*([m.strip() for m in (self.env.get("AI_ORIENT_MODEL") or "").split(",") if m.strip()]), *self.layout_models()]
+        return self.answer("orient:v7:" + image + text, math.ceil((len(text) + 2800) / 4) + 1500, lambda: self.ask(
+            image, mime_type, text, HOME["orient"], models, 3200, 85, 38, ("medium", "medium"), None, True),
+            lambda compact: {"orient": compact}, lambda kept: {**kept, **apply_orientation(rooms, kept["orient"]), "questions": expand_questions(kept["orient"], len(rooms))}, orient=None)
 
     def stats(self):
         with self.lock:

@@ -2,7 +2,24 @@
 
 Turns a floor plan image into a 3D home you can walk through. No paid services and no packages to install. It runs with either Python or Node.
 
-## Video capture and reconstruction
+## Build from video
+
+Choose **Build from video**, or drop a video onto the upload area (MP4, MOV or WebM, up to 10 minutes). Walk through the whole home and say each room and its size: “On the left is the kitchen, 10 by 12 feet.” Say left, right or straight right after you walk into a room, as you see it then.
+
+1. The app writes down what was said and takes about one picture a second. The sound and small pictures go to Gemini (tasks `listen` and `look` in `ai-request.json`); the video itself stays in the browser.
+2. At the same time `public/js/turning.js` measures on the device, without AI, how far the camera turned: it follows small details from picture to picture (`turnreader.js` reads the video in several parts, `turnworker.js` runs beside the screen). It finds the width of the lens in the video itself, sees when the person walks through a door, forwards or backwards, and takes out measuring errors when the same view comes back later (`loops.js`). `walk.js` follows the walk from room to room and turns a spoken “left” into the direction on the plan (front door at the bottom).
+3. `public/js/complete.js` and `decide.js` finish the plan without any question. For every side that the words do not prove, all layouts are weighed: the turns between two doors, what the AI saw, and how well the rooms fit together. What was said stays as it is. “10 by 16” does not say which way the 16 runs, so the long side is chosen by the fit. A size that nobody gave gets a usual size and is marked.
+4. The whole plan is shown at once. The rooms with the weakest evidence are named, and every side, size and long side (**Turn**) can be changed. **Make the 2D plan** opens it in the studio with 3D, walkthrough and typed corrections.
+
+The same video gives the same plan. The finished rooms, with your changes, are kept in the browser for the last 12 videos (`remember.js`), so the same file opens again in seconds without the AI; **Read it again** starts from the beginning. A new reading always sends the same `seed`, so the same model gives the same answer. If only the smallest models are free that day, the pictures are read three times and the plan on which the answers agree most is used (`bestplan.js`). When the way of reading gets better, raise `VERSION` in `remember.js`.
+
+The directions are measured, not known: bathrooms and rooms behind blank white walls can end up on the wrong side. Walk slowly, avoid fast swings, and say the size of each room.
+
+Without AI, or when it is busy, the rooms can be added by hand; no room is made up. The code: `public/js/survey.js` (the room list), `public/js/surveyplan.js` (the drawing), `public/js/filmpanel.js` (the screen). Tests: `test/survey.test.js`, `test/decide.test.js`.
+
+## Earlier room scans
+
+Projects that were made with the earlier room scan still open in its editor. New videos use the steps above.
 
 Sign in and choose **Build from video** (Start with video), or drop a video onto the usual upload area. Uploading MP4, MOV or WebM begins local analysis and opens an editable result with 2D Floor plan, 3D View and Walkthrough buttons. A stitched 2:1 equirectangular clip is recognized by aspect ratio. Ordinary phone footage is examined for recurring views consistent with complete clockwise turns. The video format can be overridden under Capture / retake. Codec support depends on the browser.
 

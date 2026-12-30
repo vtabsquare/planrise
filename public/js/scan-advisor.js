@@ -6,7 +6,19 @@ import { buildProject,clamp } from './scan.js';
 const numeric='(\\d+(?:\\.\\d+)?)',unit='(m(?:eters?|etres?)?|ft|feet|foot|inches?|in|cm|mm|\')?';
 const metres=(n,u)=>+n*({cm:.01,mm:.001,in:.0254,inch:.0254,inches:.0254,ft:.3048,feet:.3048,foot:.3048,"'":.3048}[u]||1);
 const round=n=>Math.round(n*100)/100;
-const roomKinds={living:/\b(living room|lounge|hall)\b/,bedroom:/\b(bedroom|master bedroom|guest room)\b/,kitchen:/\bkitchen\b/,bathroom:/\b(bathroom|toilet|washroom)\b/,dining:/\bdining room\b/,office:/\b(office|study)\b/,hallway:/\b(corridor|hallway)\b/,garage:/\bgarage\b/,storage:/\b(storage|closet)\b/,outdoor:/\b(balcony|patio|terrace)\b/};
+const roomKinds={
+  open:/\b(open[\s-]*(?:plan|kitchen|living)|great\s*room|living[\s,&]+(?:and\s+)?dining)\b/,
+  living:/\b(living\s*room|lounge|drawing\s*room|family\s*room|sitting\s*room|tv\s*room|sun\s*room|conservatory|hall)\b/,
+  bedroom:/\b(master\s*bed(?:room)?|bed(?:room)?|guest\s*(?:bed)?room|kids?\s*room|nursery|maid'?s?\s*room|servant'?s?\s*room)\b/,
+  kitchen:/\b((?:modular|wet|dry)\s*kitchen|kitchen(?:ette)?|scullery)\b/,
+  bathroom:/\b(bath(?:room)?|en[\s-]*suite|toilet|washroom|restroom|wc|powder\s*room|cloakroom|shower\s*room|wet\s*room)\b/,
+  dining:/\b(dining(?:\s*(?:room|area))?|breakfast\s*(?:nook|area))\b/,
+  office:/\b((?:home\s*)?office|study(?:\s*room)?|library|work\s*(?:space|room)|studio|craft\s*room|hobby\s*room)\b/,
+  hallway:/\b(corridor|hallway|passage(?:way)?|foyer|lobby|entry(?:way)?|mud\s*room|landing|vestibule)\b/,
+  garage:/\b(garage|parking|car\s*(?:port|park|porch)|workshop|shed)\b/,
+  storage:/\b(stor(?:age|e\s*room)|(?:walk[\s-]*in\s*)?(?:closet|wardrobe)|dressing\s*(?:room|area)|utility(?:\s*room)?|laundry(?:\s*room)?|pantry|larder|cellar|loft|attic)\b/,
+  outdoor:/\b(balcony|patio|(?:roof\s*)?terrace|rooftop|deck|porch|verandah?|sit[\s-]*out|portico|court\s*yard|garden|gazebo)\b/,
+};
 const sideOf=t=>/\b(front|north)\b/.test(t)?0:/\b(right|east)\b/.test(t)?1:/\b(back|rear|south)\b/.test(t)?2:/\b(left|west)\b/.test(t)?3:null;
 export function localAdvice(input,r){
   const text=input.toLowerCase().replace(/[’′]/g,"'").replace(/\bmetres?\b|\bmeters?\b/g,'m');

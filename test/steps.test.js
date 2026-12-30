@@ -103,3 +103,24 @@ test('a wall is removed for one room only, stays removed, and the rooms stay', a
   // The AI knows the pieces by name.
   const list = inWords(plan, [], metreFrame(plan)).walls, one = list.filter(([id]) => id.includes('/'))[0]; assert.ok(one); const r = await run(plan, [{ do: 'remove', id: one[0] }]); assert.equal(r.done.length, 1); assert.ok(list.length - 1 === inWords(r.plan, [], metreFrame(r.plan)).walls.length || r.plan.walls.length >= plan.walls.length); assert.ok(plan.walls.every((w) => piecesOf(plan, w).length));
 });
+
+test('one hall is one room, slips of the finger are understood, and a room that does not exist can be refused', () => {
+  let s = talk('car parking 15x14 feet', 'living hall 16x17 from call parking'); assert.equal(s.cur.name, 'Living hall'); assert.equal(s.cur.from, s.draft.rooms[0].id); assert.deepEqual(s.todo, [], 'no second hall and no second parking'); assert.equal(question(s).ask, 'where');
+  s = talk2(s, 'living hall 16x17 from car parking'); assert.deepEqual([s.cur.name, s.todo.length], ['Living hall', 0], 'said twice is still one room');
+  s = talk2(s, 'straight ahead', 'no windows'); const asked = talk2(s, { pick: ['+hallway'] }); assert.equal(question(asked).ask, 'from');
+  for (const no of ['no hall', 'No hallway.', 'there is no separate hall', "we don't have a hall", 'no such room', 'there is no hall on the ground floor']) { const v = talk2(asked, no); assert.equal(v.cur, null, no); assert.equal(question(v).ask, 'next'); assert.deepEqual(v.draft.rooms.map((r) => r.name), ['Car parking', 'Living hall'], no); }
+  const drawn = talk2(s, 'hallway on the left of the living hall, 7x5 feet'); assert.ok(named(drawn, 'Hallway')); const gone = talk2(drawn, 'no hall'); assert.ok(!named(gone, 'Hallway') && named(gone, 'Living hall'), 'the small hall goes, the living hall stays');
+  const later = talk2(s, 'bedroom on the right of the living hall 10x10 feet, then a kitchen'); assert.ok(later.todo.some((c) => c.type === 'kitchen')); assert.ok(!talk2(later, 'no kitchen').todo.some((c) => c.type === 'kitchen'));
+  assert.equal(answer(s, { text: 'kichen on the left of the living hall, 10x12 feet' }).state.cur.name, 'Kitchen');
+});
+
+test('a hallway does not start in a bathroom that is only talked about', () => {
+  const s = talk('living room 16x17 feet', 'no windows', 'bedroom on the left of the living room, 12x12 feet'); let v = s; for (let i = 0; i < 6 && v.cur?.type; i++) v = talk2(v, { pick: [question(v).options.at(-1).v] });
+  v = talk2(v, 'attached bathroom on the left of the bedroom, 6x8 feet', 'hallway'); assert.equal(v.todo.find((c) => c.name === 'Hallway')?.beside, undefined);
+});
+
+test('a kitchen that is joined with the hallway by hand is still called Kitchen', () => {
+const go = (s) => { for (let i = 0; i < 6 && s.cur?.type; i++) s = talk2(s, { pick: [question(s).options[0].v] }); return s; }; let s = go(talk('living room 16x17 feet', 'no windows', 'hallway on the left of the living room, 4x5 feet')); s = go(talk2(s, 'kitchen on the left of the hallway, 10x16 feet'));
+  const { plan } = drawDraft(s.draft), k = plan.mPerPx, [hall, kitchen] = ['Hallway', 'Kitchen'].map((n) => plan.rooms.find((r) => r.name === n)), between = (w) => Math.abs(w.x1 - w.x2) < 1 && w.x1 < hall.x && w.x1 > kitchen.x; const cut = { ...plan, walls: plan.walls.filter((w) => !between(w)), openings: plan.openings.filter((o) => !between(plan.walls.find((w) => w.id === o.wall))) };
+  assert.ok(k && cut.walls.length < plan.walls.length); const names = findRooms(toMetres(cut)).rooms.map((r) => r.name); assert.ok(names.includes('Kitchen') && !names.includes('Hallway'), names.join());
+});

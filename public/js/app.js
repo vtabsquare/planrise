@@ -5,7 +5,7 @@ import { FEET, costOf, currencies, estimate, inWords, money } from './cost.js';
 import { call, startAccount } from './account.js';
 import { createHomes } from './homesync.js';
 import { edgeOf, AREAS, CELL, FLOORINGS, HEIGHTS, USUAL_FLOORS, bigEnough, emptyPlan, guessScale, outerSize, turnStairs, wallLength, ROOM_TYPES, newId } from './model.js';
-import { applyText, nameRooms, floorTitle, openUp } from './text.js';
+import { applyText, nameRooms, floorTitle, openUp, shareScale } from './text.js';
 import { stretchOf } from './check.js';
 import { reviewPlan } from './plancheck.js';
 import { furnish, PIECES } from './furnish.js';
@@ -82,14 +82,14 @@ const pixelsOf = (c) => {
 };
 // Reads one floor plan. Returns { plan, note, solid, title }.
 async function readPlan(c, { sample = null, seen = null, straight = false } = {}) {
-  const { pixels, page } = pixelsOf(c), found = seen ?? detectPlan(pixels); let note = '', title = null, items = null, votes = [], tall = 1;
+  const { pixels, page } = pixelsOf(c), found = seen ?? detectPlan(pixels); let note = '', title = null, items = null, votes = [], tall = 1, whole = false;
   let next = { ...emptyPlan(), walls: found.walls, openings: found.openings, stairs: found.stairs ?? [], areas: found.areas ?? [] }; next.mPerPx = guessScale(next);
   if (!sample && next.walls.length >= 3) {
     $('busyText').textContent = 'Reading room names and sizes';
     try {
       const r = await Promise.race([nameRooms(next, page), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 40_000))]);
       if (!straight && r.items) tall = stretchOf(r.pairs);
-      next = r.plan; title = floorTitle(r.items); items = r.items; votes = r.votes ?? [];
+      next = r.plan; title = floorTitle(r.items); items = r.items; votes = r.votes ?? []; whole = Boolean(r.whole);
       if (r.scaleRead) note += ' The real size was worked out from the measurements printed on the plan.';
     } catch (e) { console.warn('Text reading failed', e); }
   }
@@ -97,7 +97,7 @@ async function readPlan(c, { sample = null, seen = null, straight = false } = {}
     next.rooms = sample.rooms.map(([name, type, x, y], i) => ({ id: `s${i}`, name, type, x: x * c.width, y: y * c.height }));
     note = ' This sample already includes its room names.';
   }
-  return { plan: next, note, solid: found.solid, title, items, votes, tall, image: c };
+  return { plan: next, note, solid: found.solid, title, items, votes, tall, whole, image: c };
 }
 // The plan check: repairs what the picture proves and asks about the rest. Names are then matched to the rooms again.
 async function checkRead(r, { title = '', askSize = true } = {}) {
@@ -123,8 +123,8 @@ async function readFile(file, mayAsk, sample) {
     if (!parts.length) { const r = await readPlan(c, { sample, seen }); if (!sample) { $('busy').hidden = true; await checkRead(r); } return open({ name, floors: [{ name: r.title?.name ?? 'Floor 1', plan: r.plan, image: r.image }] }, { ...r, width: c.sourceWidth }); }
     $('busyText').textContent = `Reading ${parts.length === 1 ? 'the floor' : `${parts.length} floors`}`; await new Promise((r) => setTimeout(r, 30)); const read = await Promise.all(parts.map((part) => readPlan(part)));
     // Plans on one page share one scale.
-    const scales = read.filter((r) => r.plan.scaleSet).map((r) => r.plan.mPerPx * r.image.times).sort((p, q) => p - q), scale = scales[Math.floor(scales.length / 2)];
-    for (const r of read) if (scale && (!r.plan.scaleSet || (scales.length > 2 && Math.abs((r.plan.mPerPx * r.image.times) / scale - 1) > 0.1))) { r.plan.mPerPx = scale / r.image.times; r.plan.scaleSet = true; }
+    const { k: scale, change } = shareScale(read.map((r) => ({ k: r.plan.mPerPx * r.image.times, set: r.plan.scaleSet, whole: r.whole })));
+    read.forEach((r, i) => { if (change[i]) { r.plan.mPerPx = scale / r.image.times; r.plan.scaleSet = true; r.votes = [{ s: r.plan.mPerPx, weight: 4 }]; } });
     $('busy').hidden = true;
     for (const [i, r] of read.entries()) {
       const known = read[0].plan.mPerPx * read[0].image.times; if (i && !scale) { r.plan.mPerPx = known / r.image.times; r.plan.scaleSet = read[0].plan.scaleSet; } // one answer sets the size of every floor
@@ -162,7 +162,7 @@ function report(read) {
 }
 
 // The score of the open floor, what is missing, and what the AI changed
-const KEYS = ['walls', 'openings', 'stairs', 'areas', 'rooms', 'splits', 'furniture', 'wallHeight', 'mPerPx', 'scaleSet'], stampOf = (p) => JSON.stringify(KEYS.map((k) => p[k])), clone = (i) => { const L = levels[i], holes = L.wells.map((w) => { const p = L.geo.toPlan(w.x1, w.z1), q = L.geo.toPlan(w.x2, w.z2); return { x1: p.x, y1: p.y, x2: q.x, y2: q.y }; }); return JSON.parse(JSON.stringify({ ...project.floors[i].plan, holes })); };
+const KEYS = ['walls', 'openings', 'stairs', 'areas', 'rooms', 'splits', 'furniture', 'wallHeight', 'mPerPx', 'scaleSet'], stampOf = (p) => JSON.stringify(KEYS.map((k) => (k === 'rooms' ? p.rooms?.map(({ own: _, ...r }) => r) : p[k]))), clone = (i) => { const L = levels[i], holes = L.wells.map((w) => { const p = L.geo.toPlan(w.x1, w.z1), q = L.geo.toPlan(w.x2, w.z2); return { x1: p.x, y1: p.y, x2: q.x, y2: q.y }; }); return JSON.parse(JSON.stringify({ ...project.floors[i].plan, holes })); };
 const fixes = new Map(); // plan -> { state: 'busy' | 'done' | 'kept', text, done, before, after, from, note }
 const upperFloor = (i) => i > 0 || /first|second|third|upper|attic|bedroom/i.test(project.floors[i].name);
 const rate = (i, pieces) => scorePlan(levels[i], { plan: project.floors[i].plan, read: project.floors[i].read ?? null, pieces, floors: levels.length, upper: upperFloor(i), stairs: stairFault(levels, i), order: orderOf(i), alerts: project.floors[i].read?.alerts, doubts: project.floors[i].read?.doubts });
@@ -393,14 +393,22 @@ async function captureHome(file, existing=false) {
     scanHome(file,existing);
   } catch (err) { console.error(err); alert('Could not open capture. Reload the app and try again.'); }
 }
-$('homeCapture').onclick = $('studioCapture').onclick = () => captureHome();
+// One video of the whole home becomes a room list, then a 2D plan with the conversation of the photo chat. The old capture only opens its own scans.
+let film;
+async function filmHome(file) {
+  try { film ??= (await import('./filmpanel.js')).createFilmPanel({ ai: () => ai, async make({ talk, shots, floors }) {
+    if (dirty && project?.floors.some((f) => f.plan.walls.length)) { if (!confirm('Open this home as a new project? The current design will move to Previous project.')) return false; await saveNow(); }
+    await open({ name: 'My home', talk, shots, floors: floors.map((f) => ({ ...f, image: null })) }); requestAnimationFrame(() => requestAnimationFrame(() => editor.fit())); return true;
+  } }); $('importDialog').close(); film.open(file); } catch (err) { console.error(err); alert('Could not open the video tool. Reload the app and try again.'); }
+}
+$('homeCapture').onclick = $('studioCapture').onclick = () => filmHome();
 $('refineCapture').onclick=()=>captureHome(null,true);
 
 const isVideo=f=>f.type.startsWith('video/')||/\.(mp4|mov|webm|m4v)$/i.test(f.name);
 // Import window
-$('file').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if(f)(isVideo(f)?captureHome(f):readFile(f,$('useAi').checked)); };
+$('file').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if(f)(isVideo(f)?filmHome(f):readFile(f,$('useAi').checked)); };
 // A plan can be dropped on the import window or anywhere in the studio.
-for (const t of ['dragover', 'dragleave', 'drop']) document.addEventListener(t, (e) => { e.preventDefault(); for (const d of [$('drop'), $('homeDrop')]) d.classList.toggle('over', t === 'dragover'); if (t !== 'drop' || !e.dataTransfer.files[0]) return; if (document.querySelector('#scan[open]')) return; const f = e.dataTransfer.files[0]; if (talkOpen()) photoPanel.add([...e.dataTransfer.files]); else if (isVideo(f)) captureHome(f); else readFile(f, $('useAi').checked); });
+for (const t of ['dragover', 'dragleave', 'drop']) document.addEventListener(t, (e) => { e.preventDefault(); for (const d of [$('drop'), $('homeDrop')]) d.classList.toggle('over', t === 'dragover'); if (t !== 'drop' || !e.dataTransfer.files[0]) return; if (document.querySelector('#scan[open]')) return; const f = e.dataTransfer.files[0]; if (talkOpen()) photoPanel.add([...e.dataTransfer.files]); else if (isVideo(f)) filmHome(f); else readFile(f, $('useAi').checked); });
 const openSample = async (b) => { try { await readFile(await (await fetch(b.dataset.sample)).blob(), false, await (await fetch(b.dataset.sample.replace('.svg', '.json'))).json()); } catch (e) { console.error(e); say('The sample could not be loaded.'); } };
 document.querySelectorAll('[data-sample]').forEach((b) => { b.onclick = () => openSample(b); });
 $('blank').onclick = () => { say(''); open({ name: '', floors: [{ name: 'Floor 1', plan: emptyPlan(), image: null }] }); };
@@ -409,7 +417,7 @@ $('projectFile').onchange = async (e) => { const f = e.target.files[0]; e.target
 const privacy = () => { $('privacy').hidden = ai.fix && $('useAi').checked; landing.setFix(ai.fix, $('useAi').checked); };
 $('homeAi').onchange = (e) => { $('useAi').checked = e.target.checked; $('useAi').onchange({ target: $('useAi') }); };
 $('useAi').onchange = (e) => { privacy(); try { localStorage.setItem('planrise-ai', e.target.checked ? 'on' : 'off'); } catch { /* the choice lasts for this visit */ } };
-function useSettings(s) { ai = { on: Boolean(s.ai), fix: Boolean(s.ai && s.settings?.autoFix), learn: Boolean(s.settings?.learn), video: Boolean(s.video), videoEngine: s.videoEngine === true, videoThreshold: s.videoThreshold }; $('aiRow').hidden = !ai.fix; landing.setAi(ai); if (ai.videoEngine) { $('videoLead').textContent = 'Walk through the home and film every room, or film one room. The app finds the rooms, doors and windows and draws them.'; $('videoRule').textContent = 'One video of the whole home, or one for each room.'; } let choice = null; try { choice = localStorage.getItem('planrise-ai'); } catch { /* no storage */ } $('useAi').checked = choice !== 'off'; privacy(); if (project) showScore(); }
+function useSettings(s) { ai = { on: Boolean(s.ai), fix: Boolean(s.ai && s.settings?.autoFix), learn: Boolean(s.settings?.learn), video: Boolean(s.video), videoEngine: s.videoEngine === true, videoThreshold: s.videoThreshold }; $('aiRow').hidden = !ai.fix; landing.setAi(ai); let choice = null; try { choice = localStorage.getItem('planrise-ai'); } catch { /* no storage */ } $('useAi').checked = choice !== 'off'; privacy(); if (project) showScore(); }
 
 // Saving in this browser, for each user, and in the account if the server has the online database
 let timer = null, homes = null;
@@ -421,7 +429,7 @@ async function keepPrevious() { try { const last = await kept.get(`${owner}:curr
 // The landing page after signing in. The studio stays as it is underneath. The address ends in #studio while a home is open, so Back and reload work.
 let booting = false;
 const landing = createLanding({
-  choose: (f) => isVideo(f)?captureHome(f):readFile(f, $('useAi').checked),
+  choose: (f) => isVideo(f)?filmHome(f):readFile(f, $('useAi').checked),
   async sample(b) { await openSample(b); if (!landing.on) await show('orbit'); },
   blank: () => $('blank').click(), project: () => $('projectFile').click(), carryOn() { toStudio(); show(project.talk ? 'plan' : 'orbit'); },
   async photos() { const { talk, shots } = photoPanel.start(); await open({ name: 'My home', talk, shots, floors: [{ name: 'Floor 1', plan: { ...emptyPlan(), drawn: true }, image: null }] }); rules.atStart(); },
@@ -667,7 +675,7 @@ function historyButtons() { $('undo').disabled = !heldBack[0]; $('redo').disable
 $('undo').onclick = () => editor.undo(); $('redo').onclick = () => editor.redo();
 $('fit').onclick = () => (flat() ? editor.fit() : view.frameHome()); $('zoomIn').onclick = () => (flat() ? editor : view).zoom(1.25); $('zoomOut').onclick = () => (flat() ? editor : view).zoom(0.8); $('turnView').onclick = () => view.turn();
 document.addEventListener('keydown', (e) => {
-  const k = e.key.toLowerCase(); if (landing.on || !(e.ctrlKey || e.metaKey) || !['z', 'y'].includes(k) || /INPUT|SELECT/.test(e.target.tagName) || document.querySelector('dialog[open]')) return;
+  const k = (e.key || '').toLowerCase(); if (landing.on || !(e.ctrlKey || e.metaKey) || !['z', 'y'].includes(k) || /INPUT|SELECT/.test(e.target.tagName) || document.querySelector('dialog[open]')) return;
   e.preventDefault(); k === 'y' || e.shiftKey ? editor.redo() : editor.undo();
 });
 $('showImage').onchange = (e) => editor.setShowImage(e.target.checked); $('showBelow').onchange = (e) => editor.setShowGhost(e.target.checked);

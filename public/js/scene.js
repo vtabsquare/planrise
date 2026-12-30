@@ -588,12 +588,12 @@ export function createScene(canvas) {
     levels.forEach((L, f) => {
       const labels = groups[f].userData.labels;
       for (const r of [...L.rooms, ...L.geo.areas.map((a) => ({ name: a.name, type: 'outdoor', area: (a.x2 - a.x1) * (a.z2 - a.z1), x: (a.x1 + a.x2) / 2, z: (a.z1 + a.z2) / 2 }))]) {
-        if (!bigEnough(r)) continue; // closet names would hide the plan
+        if (r.type === 'void' && (L.geo.areas ?? []).some((a) => a.kind === 'void')) continue; const small = !bigEnough(r); // the name of a closet or a utility room is written smaller, so that it does not hide the plan
         const c = document.createElement('canvas'), x = c.getContext('2d'), font = '600 44px "Segoe UI",sans-serif'; x.font = font;
         c.width = Math.ceil(x.measureText(r.name).width) + 40; c.height = 72; x.font = font; x.fillStyle = '#232736ee'; x.beginPath(); x.roundRect(0, 0, c.width, 72, 18); x.fill(); x.fillStyle = '#fff'; x.fillText(r.name, 20, 51);
         const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
         const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, depthTest: false })); s.userData.own = true; s.renderOrder = 5;
-        s.position.set(r.x, 1.4, r.z); s.scale.set(c.width / 72 * 0.42, 0.42, 1); labels.add(s);
+        s.position.set(r.x, 1.4, r.z); const tall = small ? 0.27 : 0.42; s.scale.set(c.width / 72 * tall, tall, 1); labels.add(s);
       }
     });
   }

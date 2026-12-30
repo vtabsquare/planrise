@@ -60,9 +60,9 @@ export async function buildTimelineSheet(samples, { durationSec = 0, cols = 0, r
   const long = durationSec >= 70;
   cols = cols || (long ? 6 : 5);
   rows = rows || (long ? 5 : 4);
-  width = width || (long ? 1320 : 1200);
-  height = height || (long ? 880 : 720);
-  quality = quality || (long ? 0.74 : 0.76);
+  width = width || (long ? 1800 : 1600);
+  height = height || (long ? 1100 : 960);
+  quality = quality || (long ? 0.78 : 0.8);
   const total = cols * rows, picks = [];
   for (let i = 0; i < total; i++) {
     const from = Math.floor((i * usable.length) / total), to = Math.max(from + 1, Math.floor(((i + 1) * usable.length) / total));
@@ -76,7 +76,7 @@ export async function buildTimelineSheet(samples, { durationSec = 0, cols = 0, r
   }
   const c = make(width, height), g = c.getContext('2d'), cellW = Math.floor(width / cols), cellH = Math.floor(height / rows);
   g.fillStyle = '#141d1b'; g.fillRect(0, 0, width, height);
-  g.font = '700 13px sans-serif'; g.textBaseline = 'top';
+  g.font = '700 14px sans-serif'; g.textBaseline = 'top';
   for (let i = 0; i < picks.length; i++) {
     const x = (i % cols) * cellW + 2, y = Math.floor(i / cols) * cellH + 2, W = cellW - 4, H = cellH - 4;
     try {
@@ -87,9 +87,10 @@ export async function buildTimelineSheet(samples, { durationSec = 0, cols = 0, r
       g.drawImage(img, x + Math.floor((W - dw) / 2), y + Math.floor((H - dh) / 2), dw, dh);
     } catch { /* skip unreadable frame */ }
     const t = picks[i].actual ?? picks[i].time ?? 0;
-    const tag = `${t.toFixed(1)}s`;
-    g.fillStyle = '#000000b8'; g.fillRect(x + 4, y + 4, 48, 20);
-    g.fillStyle = '#ffd34d'; g.fillText(tag, x + 9, y + 8);
+    const tag = `#${i + 1} ${t.toFixed(1)}s`;
+    const bw = Math.max(76, g.measureText(tag).width + 12);
+    g.fillStyle = '#000000c4'; g.fillRect(x + 4, y + 4, bw, 22);
+    g.fillStyle = '#ffd34d'; g.fillText(tag, x + 10, y + 8);
   }
   const base64 = c.toDataURL('image/jpeg', quality).split(',')[1];
   return { base64, mimeType: 'image/jpeg', byteLength: Math.floor((base64.length * 3) / 4), frames: picks.length };

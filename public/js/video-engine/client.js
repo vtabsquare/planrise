@@ -42,7 +42,7 @@ export async function analyzeWithVideoEngine({ contactSheet, meta }, { signal } 
 export async function analyzeLayoutWithVideoEngine({ contactSheet, audio = null, meta }, { signal } = {}) {
   const local = (reason) => ({ source: 'local-fallback', reason, layout: null });
   try {
-    const hash = await sha256Hex('layout:v6:' + contactSheet.base64 + (audio?.base64?.length || 0) + JSON.stringify(meta)), limit = AbortSignal.timeout(85_000);
+    const hash = await sha256Hex('layout:v7:' + contactSheet.base64 + (audio?.base64?.length || 0) + JSON.stringify(meta)), limit = AbortSignal.timeout(105_000);
     const payload = { hash, image: contactSheet.base64, mimeType: contactSheet.mimeType, meta };
     if (audio?.base64) payload.audio = { data: audio.base64, mimeType: audio.mimeType };
     const res = await fetch('api/video-engine/layout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: signal ? AbortSignal.any([signal, limit]) : limit });
@@ -57,7 +57,7 @@ export async function orientLayoutWithVideoEngine({ contactSheet, rooms, transcr
   try {
     const multiFloor = rooms.some((r) => (r.floorLevel ?? 0) > 0);
     const keyRooms = rooms.map((r) => multiFloor ? [r.name, r.type, r.floorLevel ?? 0, r.startSec, r.endSec] : [r.name, r.type, r.startSec, r.endSec]);
-    const hash = await sha256Hex('orient:v6:' + contactSheet.base64 + transcript + JSON.stringify(keyRooms)), limit = AbortSignal.timeout(60_000);
+    const hash = await sha256Hex('orient:v7:' + contactSheet.base64 + transcript + JSON.stringify(keyRooms)), limit = AbortSignal.timeout(95_000);
     const res = await fetch('api/video-engine/orient', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ hash, image: contactSheet.base64, mimeType: contactSheet.mimeType, rooms, transcript }), signal: signal ? AbortSignal.any([signal, limit]) : limit });
     const d = await res.json().catch(() => null);
     return res.ok && d && typeof d === 'object' ? d : local(res.status === 429 ? 'too_many' : 'server_error');

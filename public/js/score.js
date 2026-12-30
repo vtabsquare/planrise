@@ -19,7 +19,8 @@ function onOutside(room, { cells, cols, rows }) {
 export function scorePlan(level, { plan, read = null, pieces, floors = 1, upper = false, stairs = null, order = null, alerts = [], doubts = [] }) {
   const rooms = level.rooms.filter((r) => r.type !== 'void'), inside = rooms.filter((r) => !['outdoor'].includes(r.type)), main = inside.filter((r) => r.area >= 2.5), parts = [], missing = [];
   const part = (key, weight, value) => parts.push({ key, weight, value: Math.max(0, Math.min(1, value)) }), miss = (key, text, more = {}) => missing.push({ key, text, ...more });
-  const small = rooms.filter((r) => r.area < 2.5).length, broken = rooms.length < 2 || (small > 5 && small > rooms.length / 3);
+  // A closet has a door; a scrap of space between badly read walls has none.
+  const small = rooms.filter((r) => r.area < 2.5 && !r.doors).length, broken = rooms.length < 2 || (small > 5 && small > rooms.length / 3);
   // Closed rooms are the base for everything else.
   if (broken) miss('walls', plan.walls.length ? 'The walls do not close into rooms. The plan may be turned, have angled walls, or show several floors.' : 'No clear walls stood out. The lines may be too faint, freehand or angled.');
   const twice = plan.walls.length > 5 && paired(plan.walls) > 0.35; if (twice) miss('double', 'Many walls are doubled: the two edges of each wall were taken for two walls, so the 3D home will look wrong. Use Fix with AI, or a clearer picture.');

@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { openBudget } from '../video-engine/budget.js';
 import { openCache } from '../video-engine/cache.js';
 import { createQueue } from '../video-engine/queue.js';
-import { VIDEO_ENGINE_SCHEMA, applyOrientationReply, expandCompactReply, expandLayoutReply } from '../video-engine/schema.js';
+import { VIDEO_ENGINE_SCHEMA, applyOrientationReply, expandCompactReply, expandLayoutReply, expandQuestions } from '../video-engine/schema.js';
 import { createVideoEngine } from '../video-engine/service.js';
 import { buildProject, inspect } from '../public/js/scan.js';
 import { estimateDraft, findGuidedPasses } from '../public/js/scan-auto.js';
@@ -304,7 +304,7 @@ test('audio WAV encoder + layout spoken dimensions discovery (4 rooms with Hall 
   assert.equal(got.layout.rooms.length, 4);
 });
 
-test('layout prefers stronger model with low thinking and falls back to flash-lite minimal', async (t) => {
+test('layout prefers stronger model with medium thinking and falls back to flash-lite medium', async (t) => {
   const seen = [];
   const eng = createVideoEngine({
     dataDir: await temp(t),
@@ -319,7 +319,7 @@ test('layout prefers stronger model with low thinking and falls back to flash-li
   const res = await eng.analyzeLayout({ hash: HASH, image: 'AAAA', mimeType: 'image/jpeg', meta: { durationSec: 20 } });
   assert.equal(res.source, 'ai');
   assert.equal(res.modelUsed, 'gemini-3.5-flash-lite');
-  assert.deepEqual(seen, [['gemini-3.8-flash', 'low'], ['gemini-helium', 'low'], ['gemini-3.5-flash-lite', 'low']]);
+  assert.deepEqual(seen, [['gemini-3.8-flash', 'medium'], ['gemini-helium', 'medium'], ['gemini-3.5-flash-lite', 'medium']]);
 });
 
 test('windows on shared interior walls remap to free outer walls and duplicate interior doors drop', () => {
@@ -810,4 +810,291 @@ test('spoken "opposite to that bedroom" places rooms 180 degrees apart and perpe
   assert.equal(L0.runs.length, 1);
   assert.ok(L1.wells.length > 0);
   assert.equal(stairFault([L0, L1], 0), null);
+});
+test('single-floor videos suppress hallucinated stairs and second storeys in both Pass 1 and Pass 2', () => {
+  // 1) Pass 1 explicitly says floors: 1 -> strip any stray fl=1 / stair=true on rooms
+  const f1 = expandLayoutReply({
+    floors: 1,
+    stairCheck: 'none — single floor',
+    rooms: [
+      { i: 0, fl: 0, stair: true, stairShape: 'l', t: 'hallway', n: 'Entrance Hall', sz: 'm', p: -1, s: 1 },
+      { i: 1, fl: 1, stair: true, t: 'living', n: 'Living Room', sz: 'xl', p: 0, s: 4 },
+      { i: 2, fl: 1, stair: false, t: 'bedroom', n: 'Bedroom', sz: 'l', p: 1, s: 1 },
+    ],
+  });
+  assert.ok(f1.rooms.every((r) => !r.floorLevel && !r.hasStairs && r.side < 4), 'floors: 1 keeps every room on floor 0 without stairs');
+  assert.equal(buildProject(f1.rooms.map((rm) => ({ ...rm, height: 2.7, cameraHeight: 1.45, fov: 58, shots: [{ src: 'x', hash: Array(96).fill(0) }] }))).floors.length, 1);
+
+  // 2) Pass 1 contradicts itself (floors: 2 but stairCheck: "none" and silent transcript) -> collapsed to single floor
+  const contra = expandLayoutReply({
+    floors: 2,
+    stairCheck: 'none — no stairs seen',
+    tx: '',
+    rooms: [
+      { i: 0, fl: 0, stair: true, t: 'hallway', n: 'Hall', sz: 'm', p: -1, s: 1 },
+      { i: 1, fl: 1, stair: true, t: 'bedroom', n: 'Bedroom', sz: 'm', p: 0, s: 4 },
+    ],
+  });
+  assert.ok(contra.rooms.every((r) => !r.floorLevel && !r.hasStairs && r.side < 4));
+
+  // 3) Spoken "upstairs" keeps a genuine multi-storey home even if stairCheck started with "none"
+  const realSpoken = expandLayoutReply({
+    floors: 2,
+    stairCheck: 'none seen on early frames',
+    tx: 'Now we are going upstairs to the first floor bedroom.',
+    rooms: [
+      { i: 0, fl: 0, stair: true, t: 'living', n: 'Hall', sz: 'l', p: -1, s: 1 },
+      { i: 1, fl: 1, stair: true, t: 'bedroom', n: 'Bedroom', sz: 'm', p: 0, s: 4 },
+    ],
+  });
+  assert.equal(realSpoken.rooms[1].floorLevel, 1);
+  assert.equal(realSpoken.rooms[1].side, 4);
+
+  // 4) Pass 2 independent audit (`verifiedFloors: 1`) collapses a fake Pass 1 double-storey home into 1 floor with 0 stairs
+  const fakeTwo = expandLayoutReply({
+    floors: 2,
+    stairCheck: '#15 48s possible steps',
+    tx: '',
+    rooms: [
+      { i: 0, fl: 0, stair: true, stairShape: 'l', t: 'hallway', n: 'Entrance Hall', sz: 'm', p: -1, s: 1 },
+      { i: 1, fl: 0, stair: false, t: 'living', n: 'Kitchen Living Dining', sz: 'xl', p: 0, s: 0 },
+      { i: 2, fl: 0, stair: false, t: 'storage', n: 'Utility Room', sz: 's', p: 1, s: 1 },
+      { i: 3, fl: 0, stair: false, t: 'office', n: 'Office', sz: 'm', p: 0, s: 1 },
+      { i: 4, fl: 1, stair: true, stairShape: 'l', t: 'hallway', n: 'Hallway', sz: 'm', p: 0, s: 4 },
+      { i: 5, fl: 1, stair: false, t: 'bedroom', n: 'Master Bedroom', sz: 'l', p: 4, s: 1 },
+    ],
+  });
+  const collapsed = applyOrientationReply(fakeTwo.rooms, {
+    storeyAudit: 'none — single floor walkthrough',
+    verifiedFloors: 1,
+    links: [
+      { i: 1, from: 0, turn: 'left', pass: true, exitCheck: 'open arch' },
+      { i: 2, from: 1, turn: 'straight', pass: false, exitCheck: 'door' },
+      { i: 3, from: 0, turn: 'right', pass: false, exitCheck: 'door' },
+      { i: 4, from: 0, turn: 'straight', pass: true, exitCheck: 'continues along hall' },
+      { i: 5, from: 4, turn: 'straight', pass: false, exitCheck: 'door' },
+    ],
+  });
+  assert.ok(collapsed.rooms.every((r) => r.floorLevel === 0 && !r.hasStairs && !r.stairShape && r.side < 4), 'Pass 2 collapses fake 2-storey cleanly');
+  const proj = buildProject(collapsed.rooms.map((rm) => ({ ...rm, height: 2.7, cameraHeight: 1.45, fov: 58, offset: 0, shots: [{ src: 'x', hash: Array(96).fill(0) }] })));
+  assert.equal(proj.floors.length, 1);
+  assert.equal(proj.floors[0].plan.stairs.length, 0);
+
+  // 5) Pass 2 `verifiedFloors: 2` preserves genuine 2-storey home untouched
+  const kept = applyOrientationReply(fakeTwo.rooms, {
+    storeyAudit: '#15 48s full staircase climb with handrail',
+    verifiedFloors: 2,
+    links: [{ i: 1, from: 0, turn: 'left', pass: true, exitCheck: 'open arch' }],
+  });
+  assert.equal(kept.rooms[4].floorLevel, 1);
+  assert.equal(kept.rooms[4].side, 4);
+  assert.equal(kept.rooms[4].hasStairs, true);
+});
+test('clarification questions show placement previews and apply storey, stair, wall, and connection answers safely', async () => {
+  const { applyClarifyAnswer, buildClarifyQuestions, renderFloorSvgs } = await import('../public/js/video-engine/clarify.js');
+  const aiQ = expandQuestions({
+    questions: [
+      { kind: 'bad', q: 'ignore' },
+      { kind: 'side', room: 2, target: 0, q: 'Which wall opens to Office?', why: 'Silent clip' },
+      { kind: 'storeys', room: 3, q: 'One floor or two?', why: 'Possible stairs' },
+      { kind: 'door', room: 1, q: 'Door or open arch?' },
+      { kind: 'connect', room: 2, q: 'Parent room?' },
+      { kind: 'stairs', room: 0, q: 'Ignored fifth' },
+    ],
+  }, 4);
+  assert.equal(aiQ.length, 4, 'capped at 4 validated AI questions');
+  assert.deepEqual(aiQ.map((q) => q.kind), ['side', 'storeys', 'door', 'connect']);
+
+  // When AI is confident (no aiQuestions), it decides storeys and layout directly with zero forced popups.
+  const twoFloor = [
+    { name: 'Hall', type: 'hallway', width: 4, depth: 4, height: 2.7, offset: 0, parent: -1, side: 1, hasStairs: true, stairShape: 'l', tags: [] },
+    { name: 'Kitchen', type: 'kitchen', width: 3.5, depth: 3.2, height: 2.7, offset: 0, parent: 0, side: 0, passage: true, tags: [] },
+    { name: 'Office', type: 'office', width: 3.2, depth: 3.0, height: 2.7, offset: 0, parent: 0, side: 1, tags: [] },
+    { name: 'Upper Hall', type: 'hallway', width: 3.5, depth: 3.2, height: 2.7, offset: 0, parent: 0, side: 4, floorLevel: 1, hasStairs: true, stairShape: 'l', tags: [] },
+    { name: 'Bedroom', type: 'bedroom', width: 4.0, depth: 3.6, height: 2.7, offset: 0, parent: 3, side: 1, tags: [] },
+  ];
+  assert.deepEqual(buildClarifyQuestions(twoFloor, { aiQuestions: [], transcript: '' }), [], 'confident AI decision triggers no forced storeys/stairs prompt');
+
+  // When AI itself flags ambiguity via aiQuestions, show those interactive preview questions.
+  const qs = buildClarifyQuestions(twoFloor, { aiQuestions: aiQ, transcript: '' });
+  const storeysQ = qs.find((q) => q.kind === 'storeys');
+  assert.ok(storeysQ);
+  assert.ok(qs.some((q) => q.kind === 'side' && q.room === 2));
+
+  // Preview SVG draws both floors before answering, with highlight on the room being asked about.
+  const svgTwo = renderFloorSvgs(twoFloor, { activeIndex: 0, highlightIndex: 3, preview: true, previewNote: 'Preview: Two floors' });
+  assert.ok(svgTwo.includes('FLOOR 1') && svgTwo.includes('FLOOR 2') && svgTwo.includes('stroke-dasharray') && svgTwo.includes('Preview: Two floors'));
+
+  // Picking "Single floor (no stairs)" collapses cleanly to 1 floor with zero stairs and valid buildProject().
+  const oneFloor = applyClarifyAnswer(twoFloor, storeysQ, '1');
+  assert.ok(oneFloor.every((r) => !r.floorLevel && !r.hasStairs && !r.stairShape && r.side < 4));
+  const builtOne = buildProject(oneFloor.map((rm) => ({ ...rm, cameraHeight: 1.45, fov: 58, shots: [{ src: 'x', hash: Array(96).fill(0) }] })));
+  assert.equal(builtOne.floors.length, 1);
+  assert.equal(builtOne.floors[0].plan.stairs.length, 0);
+
+  // Moving Office onto Kitchen's wall swaps siblings cleanly without overlap.
+  const sideQ = qs.find((q) => q.kind === 'side' && q.room === 2);
+  const swapped = applyClarifyAnswer(oneFloor, sideQ, '0');
+  assert.equal(swapped[2].side, 0);
+  assert.notEqual(swapped[1].side, 0);
+  assert.equal(buildProject(swapped.map((rm) => ({ ...rm, cameraHeight: 1.45, fov: 58, shots: [{ src: 'x', hash: Array(96).fill(0) }] }))).floors.length, 1);
+
+  // Clear narrated single-floor video produces zero automatic nagging questions.
+  const clearSingle = oneFloor.slice(0, 3);
+  assert.deepEqual(buildClarifyQuestions(clearSingle, { transcript: 'Hall 12 by 12, kitchen on the left, office on the right.' }), []);
+});
+test('rearrange prompt moves, swaps, opposes, resizes, renames, collapses floors, and applies AI room facts', async () => {
+  const { applyRoomFacts, rearrangeFromPrompt } = await import('../public/js/video-engine/clarify.js');
+  const home = [
+    { name: 'Hall', type: 'living', width: 4.5, depth: 5.0, height: 2.7, offset: 0, parent: -1, side: 1, tags: [] },
+    { name: 'Common Bathroom', type: 'bathroom', width: 3.05, depth: 3.05, height: 2.7, offset: 0, parent: 0, side: 1, tags: [] },
+    { name: 'Master Bedroom', type: 'bedroom', width: 4.0, depth: 4.0, height: 2.7, offset: 0, parent: 0, side: 0, tags: [] },
+    { name: 'Second Bedroom', type: 'bedroom', width: 3.5, depth: 3.5, height: 2.7, offset: 0, parent: 2, side: 1, tags: [] },
+  ];
+  const r1 = rearrangeFromPrompt(home, 'Move Common Bathroom to the left of Hall');
+  assert.ok(r1.changed);
+  assert.equal(r1.rooms[1].parent, 0);
+  assert.equal(r1.rooms[1].side, 3);
+
+  const r2 = rearrangeFromPrompt(r1.rooms, 'Move Second Bedroom opposite Common Bathroom');
+  assert.ok(r2.changed);
+  assert.equal(r2.rooms[3].parent, 0);
+  assert.equal(r2.rooms[3].side, 1, 'opposite left (3) is right (1)');
+
+  const r3 = rearrangeFromPrompt(r2.rooms, 'Swap Master Bedroom and Second Bedroom');
+  assert.ok(r3.changed);
+  assert.equal(r3.rooms[2].side, 1, 'Master Bedroom moved to Second Bedroom wall (right/1)');
+  assert.equal(r3.rooms[3].side, 0, 'Second Bedroom moved to Master Bedroom wall (top/0)');
+
+  const r4 = rearrangeFromPrompt(r2.rooms, 'Rename Common Bathroom to Powder Room; make Second Bedroom 10 by 14 ft');
+  assert.ok(r4.changed);
+  assert.equal(r4.rooms[1].name, 'Powder Room');
+  assert.deepEqual([r4.rooms[3].width, r4.rooms[3].depth], [3.05, 4.27]);
+
+  // Anchor inversion keeps parent < child valid when asked to place Hall relative to a later room.
+  const r5 = rearrangeFromPrompt(home, 'Move Hall below Master Bedroom');
+  assert.ok(r5.changed);
+  assert.equal(r5.rooms[2].parent, 0);
+  assert.equal(r5.rooms[2].side, 0, 'Hall below Master == Master above Hall');
+
+  // Structured AI facts from existing POST api/ai/rooms apply cleanly.
+  const r6 = applyRoomFacts(home, [
+    { do: 'move_room', room: 'Second Bedroom', beside: 'Hall', side: 'left' },
+    { do: 'rename', room: 'Common Bathroom', name: 'Guest Bath' },
+  ]);
+  assert.ok(r6.changed);
+  assert.equal(r6.rooms[3].parent, 0);
+  assert.equal(r6.rooms[3].side, 3);
+  assert.equal(r6.rooms[1].name, 'Guest Bath');
+  assert.equal(buildProject(r6.rooms.map((rm) => ({ ...rm, cameraHeight: 1.45, fov: 58, shots: [{ src: 'x', hash: Array(96).fill(0) }] }))).floors.length, 1);
+
+  // Natural sentence from Architect assistant works without modifying unrelated rooms.
+  const r7 = rearrangeFromPrompt(home, 'Second bedroom should be opposite to the master bedroom');
+  assert.ok(r7.changed);
+  assert.equal(r7.rooms[3].parent, 0);
+  assert.equal(r7.rooms[3].side, 2, 'Second Bedroom placed opposite Master Bedroom (top/0 -> bottom/2)');
+  assert.equal(r7.rooms[1].type, 'bathroom', 'Common Bathroom type untouched');
+  assert.equal(r7.rooms[1].name, 'Common Bathroom', 'Common Bathroom name untouched');
+
+  // Single-room finish/opening prompts must NOT be hijacked as room rearrangements.
+  const singleRoom = rearrangeFromPrompt(home, 'living room 5 x 4 m, add window front wall, paint walls sage green');
+  assert.equal(singleRoom.changed, false);
+});
+test('all room types (including open-plan, pooja, utility, laundry, dressing, ensuite, veranda, carport, gym) are detected and sized accurately', async () => {
+  const layout = expandLayoutReply({
+    floors: 1,
+    stairCheck: 'none — single floor',
+    u: 'ft',
+    tx: 'Great room 20 by 16. Pooja room 6 by 5. Utility room 8 by 6. Dressing room 7 by 6. Ensuite 8 by 6. Kids room 12 by 10. Veranda 10 by 6. Carport 18 by 10. Home gym 12 by 14.',
+    rooms: [
+      { i: 0, fl: 0, stair: false, t: 'open', n: 'Great Room', sz: 'xl', p: -1, s: 1 },
+      { i: 1, fl: 0, stair: false, t: 'other', n: 'Pooja Room', sz: 'xs', p: 0, s: 0 },
+      { i: 2, fl: 0, stair: false, t: 'storage', n: 'Utility Room', sz: 's', p: 0, s: 1 },
+      { i: 3, fl: 0, stair: false, t: 'storage', n: 'Dressing Room', sz: 's', p: 0, s: 2 },
+      { i: 4, fl: 0, stair: false, t: 'bathroom', n: 'Ensuite', sz: 's', p: 0, s: 3 },
+      { i: 5, fl: 0, stair: false, t: 'bedroom', n: 'Kids Room', sz: 'm', p: 2, s: 1 },
+      { i: 6, fl: 0, stair: false, t: 'outdoor', n: 'Veranda', sz: 's', p: 3, s: 2 },
+      { i: 7, fl: 0, stair: false, t: 'garage', n: 'Carport', sz: 'l', p: 1, s: 0 },
+      { i: 8, fl: 0, stair: false, t: 'other', n: 'Home Gym', sz: 'l', p: 4, s: 3 },
+    ],
+  });
+  assert.equal(layout.rooms[0].type, 'open');
+  assert.deepEqual(layout.rooms.map((r) => [r.name, r.width, r.depth]), [
+    ['Great Room', 6.1, 4.88],
+    ['Pooja Room', 1.83, 1.52],
+    ['Utility Room', 2.44, 1.83],
+    ['Dressing Room', 2.13, 1.83],
+    ['Ensuite', 2.44, 1.83],
+    ['Kids Room', 3.66, 3.05],
+    ['Veranda', 3.05, 1.83],
+    ['Carport', 5.49, 3.05],
+    ['Home Gym', 3.66, 4.27],
+  ]);
+  const built = buildProject(layout.rooms.map((rm) => ({ ...rm, height: 2.7, cameraHeight: 1.45, fov: 58, shots: [{ src: 'x', hash: Array(96).fill(0) }] })));
+  assert.equal(built.floors.length, 1);
+  assert.equal(built.floors[0].plan.rooms.length, 9);
+
+  // Rearrange aliases & single-room advisor understand all new room kinds too.
+  const { rearrangeFromPrompt } = await import('../public/js/video-engine/clarify.js');
+  const mv = rearrangeFromPrompt(layout.rooms, 'move pooja to the left of veranda');
+  assert.ok(mv.changed);
+  assert.equal(localAdvice('pooja room 5 x 6 ft, utility room', { tags: [] }).patch.type, 'storage');
+  assert.equal(localAdvice('great room 20 x 16 ft', { tags: [] }).patch.type, 'open');
+  assert.equal(localAdvice('ensuite 6 x 8 ft', { tags: [] }).patch.type, 'bathroom');
+  assert.equal(localAdvice('veranda 10 x 6 ft', { tags: [] }).patch.type, 'outdoor');
+  assert.equal(localAdvice('carport 18 x 10 ft', { tags: [] }).patch.type, 'garage');
+});
+test('layout replies allow 8192 output tokens, parse fenced JSON, and retry once on truncation', async (t) => {
+  const seen = [];
+  const eng = createVideoEngine({
+    dataDir: await temp(t),
+    env: { GEMINI_API_KEY: 'test', AI_LAYOUT_MODEL: 'gemini-3.5-flash-lite' },
+    extractTextFn: (d) => d.output_text,
+    callGemini: async (body) => {
+      seen.push({ thinking: body.generation_config.thinking_level, maxTokens: body.generation_config.max_output_tokens });
+      if (seen.length === 1) return { status: 200, data: { status: 'incomplete', output_text: '{"floors":2,"rooms":[{"i":0,"n":"Hall"' } };
+      return {
+        status: 200,
+        data: {
+          status: 'completed',
+          output_text: '```json\n' + JSON.stringify({
+            floors: 2,
+            stairCheck: '#14 57s full staircase climb',
+            rooms: [
+              { i: 0, fl: 0, stair: true, stairShape: 'u', t: 'living', n: 'Hall', sz: 'l', p: -1, s: 1 },
+              { i: 1, fl: 1, stair: true, stairShape: 'u', t: 'hallway', n: 'Upper Hall', sz: 'm', p: 0, s: 4 },
+            ],
+          }) + '\n```',
+        },
+      };
+    },
+  });
+  const res = await eng.analyzeLayout({ hash: HASH, image: 'AAAA', mimeType: 'image/jpeg', meta: { durationSec: 126.7 } });
+  assert.equal(res.source, 'ai');
+  assert.equal(res.layout.rooms.length, 2);
+  assert.equal(res.layout.rooms[1].floorLevel, 1);
+  assert.deepEqual(seen, [
+    { thinking: 'medium', maxTokens: 8192 },
+    { thinking: 'low', maxTokens: 8192 },
+  ]);
+});
+test('resolveRoomOverlaps slides wider child rooms flush without dropping spoken sizes or storeys', async () => {
+  const { resolveRoomOverlaps } = await import('../public/js/video-engine/clarify.js');
+  const rooms = [
+    { name: 'Entry', type: 'hallway', width: 3.6, depth: 3.4, height: 2.7, cameraHeight: 1.45, fov: 58, parent: -1, side: 0, offset: 0, shots: [{ src: 'x', hash: Array(96).fill(0) }] },
+    { name: 'Upper Hall', type: 'hallway', width: 6.1, depth: 6.4, height: 2.7, cameraHeight: 1.45, fov: 58, parent: 0, side: 4, floorLevel: 1, hasStairs: true, stairShape: 'straight', offset: 0, shots: [{ src: 'x', hash: Array(96).fill(0) }] },
+    { name: 'Common Bathroom', type: 'bathroom', width: 3.05, depth: 3.05, height: 2.7, cameraHeight: 1.45, fov: 58, parent: 1, side: 3, floorLevel: 1, offset: 0, shots: [{ src: 'x', hash: Array(96).fill(0) }] },
+    { name: 'Master Bedroom 1', type: 'bedroom', width: 4.88, depth: 4.88, height: 2.7, cameraHeight: 1.45, fov: 58, parent: 2, side: 2, floorLevel: 1, offset: 0, shots: [{ src: 'x', hash: Array(96).fill(0) }] },
+    { name: 'Master Bedroom 2', type: 'bedroom', width: 4.88, depth: 4.88, height: 2.7, cameraHeight: 1.45, fov: 58, parent: 1, side: 1, floorLevel: 1, offset: 0, shots: [{ src: 'x', hash: Array(96).fill(0) }] },
+  ];
+  assert.throws(() => buildProject(rooms), /overlap/i);
+  const { rooms: fixed, adjusted } = resolveRoomOverlaps(rooms);
+  assert.equal(adjusted, 1, 'only the colliding bedroom is shifted');
+  assert.equal(fixed[3].parent, 2, 'keeps parent Common Bathroom');
+  assert.equal(fixed[3].side, 2, 'keeps wall side 2');
+  assert.equal(fixed[3].offset, -1.83, 'slides flush with Upper Hall');
+  assert.deepEqual([fixed[3].width, fixed[3].depth], [4.88, 4.88], 'keeps exact spoken size');
+  const proj = buildProject(fixed);
+  assert.equal(proj.floors.length, 2);
+  assert.equal(proj.floors[1].plan.rooms.length, 4);
 });
